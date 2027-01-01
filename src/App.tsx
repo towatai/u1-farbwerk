@@ -581,6 +581,13 @@ export default function App() {
   const assignMixedSource = (sourceIndex: number, components: MixedComponent[]) => {
     if (!project) return;
     const entry = buildMixedEntry(heads, components);
+    if (entry.components.length === 1) {
+      // 100 % of one component is a pure printhead colour, not a mixed filament.
+      const head = entry.components[0].head;
+      setMapping((current) => current.map((target, index) => (index === sourceIndex ? head : target)));
+      invalidateResult();
+      return;
+    }
     if (!entry.available) return;
     const key = mixedRecipeKey(entry.components);
     const existing = customMixes.findIndex((mix) => mix.key === key);

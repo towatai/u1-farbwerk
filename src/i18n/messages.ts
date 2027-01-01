@@ -210,7 +210,7 @@ const de = {
   'mix.materialMismatchTitle': 'Material passt nicht zu den ausgewählten Komponenten',
   'mix.maxThree': 'Maximal 3 Komponenten pro Mischung (OrcaSlicer-Limit).',
   'mix.notes':
-    'Der Picker zeigt nur Mischungen aus den ausgewählten Druckköpfen: bei 2 Druckköpfen eine Gradientskala, bei 3 ein Dreieck. Die Farbe ist eine subtraktive Näherung; OrcaSlicer druckt die Komponenten in abwechselnden Teilschichten.',
+    'Der Picker zeigt nur Mischungen aus den ausgewählten Druckköpfen: bei 2 Druckköpfen eine Gradientskala, bei 3 ein Dreieck. Eine Ecke bzw. 100 % einer Komponente wird als reine Druckkopffarbe übernommen. Die Farbe ist eine subtraktive Näherung; OrcaSlicer druckt die Komponenten in abwechselnden Teilschichten.',
 
   'unused.title': 'Nicht verwendete Quellslots',
   'unused.hint':
@@ -463,7 +463,7 @@ const en: Record<MessageKey, string> = {
   'mix.materialMismatchTitle': 'Material does not match the selected components',
   'mix.maxThree': 'At most 3 components per mixture (OrcaSlicer limit).',
   'mix.notes':
-    'The picker shows only mixtures of the selected printheads: a gradient bar for 2 printheads and a triangle for 3. The colour is a subtractive approximation; OrcaSlicer prints the components in alternating sublayers.',
+    'The picker shows only mixtures of the selected printheads: a gradient bar for 2 printheads and a triangle for 3. A corner or 100 % of one component is applied as a pure printhead colour. The colour is a subtractive approximation; OrcaSlicer prints the components in alternating sublayers.',
 
   'unused.title': 'Unused source slots',
   'unused.hint':

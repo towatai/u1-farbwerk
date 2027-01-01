@@ -154,10 +154,14 @@ export function MixPicker({
   const selectedHeads = draft.heads;
   const weights = draft.weights;
   const selectedMaterial = selectedHeads.length ? heads[selectedHeads[0]]?.material : undefined;
-  const entry = buildMixedEntry(
-    heads,
-    selectedHeads.map((head, index) => ({ head, ratio: weights[index] ?? 0 })),
-  );
+  const rawComponents = selectedHeads.map((head, index) => ({ head, ratio: weights[index] ?? 0 }));
+  const totalWeight = rawComponents.reduce((sum, component) => sum + component.ratio, 0) || 1;
+  // Treat a component below 0.5 % as absent so dragging to a triangle corner or
+  // gradient end yields a clean 100 % pure printhead colour.
+  const components = rawComponents.filter((component) => component.ratio / totalWeight >= 0.005);
+  const entry = buildMixedEntry(heads, components.length ? components : rawComponents);
+  const isPureColor = entry.components.length === 1;
+  const canApply = isPureColor || (entry.components.length >= 2 && entry.available);
   const canvasHeight = selectedHeads.length === 3 ? 250 : selectedHeads.length === 2 ? 72 : 92;
 
   useEffect(() => {
@@ -360,7 +364,7 @@ export function MixPicker({
   };
 
   const applyMix = () => {
-    if (selectedHeads.length < 2 || !entry.available) return;
+    if (!canApply) return;
     onApply(entry.components);
   };
 
@@ -462,9 +466,13 @@ export function MixPicker({
         <span className="mix-picker-swatch" style={{ backgroundColor: entry.color }} aria-hidden="true" />
         <div className="mix-picker-meta">
           <strong>
-            {selectedHeads.length >= 2
+            {entry.components.length
               ? entry.components
-                  .map((component) => `T${component.head + 1} ${Math.max(1, Math.round(component.ratio * 100))} %`)
+                  .map((component) =>
+                    isPureColor
+                      ? `T${component.head + 1} 100 %`
+                      : `T${component.head + 1} ${Math.max(1, Math.round(component.ratio * 100))} %`,
+                  )
                   .join(' + ')
               : t('mix.minTwo')}
           </strong>
@@ -473,12 +481,7 @@ export function MixPicker({
       </div>
 
       <div className="mix-picker-actions">
-        <button
-          type="button"
-          className="button button-primary"
-          onClick={applyMix}
-          disabled={selectedHeads.length < 2 || !entry.available}
-        >
+        <button type="button" className="button button-primary" onClick={applyMix} disabled={!canApply}>
           {t('mix.apply')}
         </button>
       </div>
