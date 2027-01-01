@@ -37,7 +37,7 @@ const de = {
   'language.de': 'Deutsch',
   'language.en': 'English',
 
-  'landing.hero': 'Vier Farben. Vier Druckköpfe.',
+  'landing.hero': 'Vier Farben.\nVier Druckköpfe.',
   'landing.intro':
     'Ein 3MF von MakerWorld für den Snapmaker U1 vorbereiten. Farben auf T1 bis T4 verteilen und als Projekt für OrcaSlicer speichern.',
   'landing.dropTitle': '3MF hier ablegen',
@@ -264,7 +264,7 @@ const en: Record<MessageKey, string> = {
   'language.de': 'Deutsch',
   'language.en': 'English',
 
-  'landing.hero': 'Four colours. Four printheads.',
+  'landing.hero': 'Four colours.\nFour printheads.',
   'landing.intro':
     'Prepare a MakerWorld 3MF for the Snapmaker U1. Assign colours to T1 to T4 and save the project for OrcaSlicer.',
   'landing.dropTitle': 'Drop 3MF here',
