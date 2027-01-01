@@ -1962,7 +1962,11 @@ ul {
 }
 
 .mix-palette {
-  flex-basis: 100%;
+  flex: 1 1 100%;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: var(--space-sm);
   border: 1px solid var(--color-rule);
   border-radius: var(--radius-sm);
@@ -1986,6 +1990,9 @@ ul {
   margin-top: var(--space-xs);
   display: flex;
   gap: var(--space-xs);
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
   padding: 3px 2px var(--space-xs);
   scrollbar-width: thin;
