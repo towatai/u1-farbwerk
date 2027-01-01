@@ -18,6 +18,8 @@ export function detectLocale(languages: readonly string[]): Locale {
 
 const de = {
   'common.closeHint': 'Hinweis schließen',
+  'footer.version': 'Version {version}',
+  'footer.source': 'Quellcode auf GitHub',
   'common.byteB': '{value} B',
   'common.byteKB': '{value} KB',
   'common.byteMB': '{value} MB',
@@ -245,6 +247,8 @@ export type MessageKey = keyof typeof de;
 
 const en: Record<MessageKey, string> = {
   'common.closeHint': 'Dismiss message',
+  'footer.version': 'Version {version}',
+  'footer.source': 'Source on GitHub',
   'common.byteB': '{value} B',
   'common.byteKB': '{value} KB',
   'common.byteMB': '{value} MB',

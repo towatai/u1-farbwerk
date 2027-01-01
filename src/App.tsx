@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { version as appVersion } from '../package.json';
 import {
   AlertTriangle,
   ArrowRight,
@@ -1220,6 +1221,13 @@ export default function App() {
           </div>
         </main>
       )}
+
+      <footer className="app-footer">
+        <span>{t('footer.version', { version: appVersion })}</span>
+        <a href="https://github.com/towatai/u1-farbwerk" target="_blank" rel="noreferrer noopener">
+          {t('footer.source')}
+        </a>
+      </footer>
 
       {busy === 'loading' && project ? (
         <div className="busy-overlay" role="status" aria-live="polite">
