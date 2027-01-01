@@ -4,6 +4,57 @@ Browser-Konverter für MakerWorld- und Bambu-Studio-3MF-Projekte auf den **Snapm
 
 Die Datei bleibt auf dem Rechner. Es gibt keinen Server, keinen Upload und keine Telemetrie.
 
+## Docker
+
+```bash
+git clone https://github.com/towatai/u1-farbwerk.git
+cd u1-farbwerk
+docker compose up -d --build
+```
+
+Die App läuft danach auf `http://<host>:8080`. Der Container nutzt einen unprivilegierten nginx, liefert nur die gebauten Dateien aus und enthält keine Datenbank. Für die direkte U1-Synchronisierung aus dem Browser muss die Seite über `localhost` oder einen Hostnamen auf `.lan`/`.local` geöffnet werden, damit die CORS-Regeln des U1 greifen.
+
+## Proxmox LXC
+
+Auf dem Proxmox-Host als root ausführen:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/towatai/u1-farbwerk/main/deploy/proxmox/create-u1-farbwerk-lxc.sh \
+  -o create-u1-farbwerk-lxc.sh
+bash create-u1-farbwerk-lxc.sh --ctid 120 --hostname u1-farbwerk
+```
+
+Das Skript lädt das neueste GitHub-Release inklusive SHA-256-Prüfung, erstellt einen unprivilegierten Debian-12-Container, installiert nginx und kopiert die App hinein. Es benötigt weder einen lokalen Checkout noch Node.js auf dem Proxmox-Host. Mit `--release v1.0.0` lässt sich ein bestimmter Release auswählen, mit `--repo OWNER/NAME` ein Fork. Weitere Optionen: `--ip`, `--storage`, `--bridge`, `--cores`, `--memory`, `--disk`.
+
+Neue Releases werden über einen Git-Tag wie `v1.0.1` ausgelöst. Die GitHub-Action baut die App, erstellt `u1-farbwerk-dist.tar.gz` samt `.sha256` und hängt beides an das Release an.
+
+## English
+
+**U1 Farbwerk** is a browser-based converter for MakerWorld and Bambu Studio 3MF projects on the **Snapmaker U1**. It maps source colours to the U1 toolheads and writes a project for stock **OrcaSlicer 2.5.5 or newer**. Everything runs locally in your browser; the 3MF file never leaves your computer.
+
+- Assign any number of source colours to the U1 toolheads; unused slots and free toolheads stay unassigned.
+- Synchronise loaded colours and materials directly from the U1 via Moonraker, including toolhead modifications with more than four heads (preview and assignment; four-head output is supported by the bundled stock profiles).
+- 3D preview with crisp painted colour boundaries and the final printhead colours, project thumbnails, German/English UI, multi-plate selection and automatic printer sync.
+- Only 3MF projects are supported, not STL. The result is a 3MF project, not sliced G-code; check it in OrcaSlicer before printing.
+
+Docker:
+
+```bash
+git clone https://github.com/towatai/u1-farbwerk.git
+cd u1-farbwerk
+docker compose up -d --build
+```
+
+Proxmox LXC, run as root on the Proxmox host:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/towatai/u1-farbwerk/main/deploy/proxmox/create-u1-farbwerk-lxc.sh \
+  -o create-u1-farbwerk-lxc.sh
+bash create-u1-farbwerk-lxc.sh --ctid 120 --hostname u1-farbwerk
+```
+
+Direct printer sync from a normal browser tab works best via `localhost` or a `.lan`/`.local` hostname because of the U1's CORS policy. The optional Chrome extension (`npm run build:extension`) requests network permission for the printer address and works around that browser restriction.
+
 ## Starten
 
 Voraussetzung: Node.js 20 oder neuer.
@@ -35,7 +86,7 @@ Der Inhalt von `dist/` ist eine statische Website und kann auf jedem Webserver o
 
 ## Sprache
 
-Oben rechts lässt sich die Sprache umschalten: **Automatisch (Browser)**, **Deutsch** oder **English**. Ohne manuelle Auswahl folgt die App der Browsersprache: deutsche Varianten werden Deutsch, alle anderen Sprachen Englisch. Eine manuelle Auswahl bleibt im Browser gespeichert; über „Automatisch“ kehrt die App zur Browsererkennung zurück. Die gesamte Oberfläche, Meldungen und Fehlertipps sind auf Deutsch und Englisch verfügbar.
+Oben rechts schaltet **DE / EN** die Sprache mit einem Klick um. Beim ersten Besuch wird die Browsersprache erkannt: deutsche Varianten werden Deutsch, alle anderen Sprachen Englisch. Eine manuelle Auswahl bleibt im Browser gespeichert. Die gesamte Oberfläche, Meldungen und Fehlertipps sind auf Deutsch und Englisch verfügbar.
 
 ## Mit dem Drucker synchronisieren
 
@@ -85,31 +136,7 @@ Die direkte Abfrage funktioniert nur, wenn der Browser den Drucker im lokalen Ne
 
 Die 256 Projektkonfigurationen unter `public/u1-configs/` sind fertig enthalten: die U1-Standardprofile aus OrcaSlicer 2.5.5 für jede Kombination aus PLA, PETG, ABS und TPU auf den vier Druckköpfen. Die Profile stammen aus dem Open-Source-Projekt OrcaSlicer und stehen unter AGPL-3.0. Der Anwendungscode in diesem Projekt steht unter MIT, siehe `LICENSE`.
 
-## Betriebsarten
-
-### Docker
-
-```bash
-docker compose up -d --build
-```
-
-Die App läuft danach auf `http://<host>:8080`. Der Container nutzt einen unprivilegierten nginx, liefert nur die gebauten Dateien aus und enthält keine Datenbank. Für die direkte U1-Synchronisierung aus dem Browser muss die Seite über `localhost` oder einen Hostnamen auf `.lan`/`.local` geöffnet werden, damit die CORS-Regeln des U1 greifen.
-
-### Proxmox LXC
-
-Das Skript lädt die App direkt aus einem GitHub-Release. Es benötigt weder einen lokalen Checkout noch Node.js auf dem Proxmox-Host. Auf dem Proxmox-Host als root ausführen:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/towatai/u1-farbwerk/main/deploy/proxmox/create-u1-farbwerk-lxc.sh \
-  -o create-u1-farbwerk-lxc.sh
-bash create-u1-farbwerk-lxc.sh --ctid 120 --hostname u1-farbwerk
-```
-
-Das Skript lädt bei Bedarf die aktuelle Debian-12-Vorlage und das neueste Release-Archiv `u1-farbwerk-dist.tar.gz` inklusive SHA-256-Prüfung, erstellt einen unprivilegierten LXC-Container, installiert nginx und kopiert die App hinein. Mit `--release v1.0.0` lässt sich ein bestimmter Release auswählen, mit `--repo OWNER/NAME` ein Fork. Weitere Optionen: `--ip`, `--storage`, `--bridge`, `--cores`, `--memory`, `--disk`. Der Container ist anschließend unter seiner IP erreichbar.
-
-Neue Releases werden über einen Git-Tag wie `v1.0.1` ausgelöst. Die GitHub-Action baut die App, erstellt `u1-farbwerk-dist.tar.gz` samt `.sha256` und hängt beides an das Release an.
-
-### Chrome-Erweiterung
+## Chrome-Erweiterung
 
 ```bash
 npm run build:extension
