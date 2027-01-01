@@ -115,17 +115,16 @@ function initialDraft(
 
 function pickerVertices(heads: readonly number[], width: number, height: number): [number, number][] {
   if (heads.length === 3) {
-    const pad = 26;
     return [
-      [width / 2, pad],
-      [pad, height - pad],
-      [width - pad, height - pad],
+      [width / 2, 42],
+      [46, height - 46],
+      [width - 46, height - 46],
     ];
   }
   if (heads.length === 2) {
     return [
-      [8, height / 2],
-      [width - 8, height / 2],
+      [34, height / 2],
+      [width - 34, height / 2],
     ];
   }
   return [[width / 2, height / 2]];
@@ -162,7 +161,7 @@ export function MixPicker({
   const entry = buildMixedEntry(heads, components.length ? components : rawComponents);
   const isPureColor = entry.components.length === 1;
   const canApply = isPureColor || (entry.components.length >= 2 && entry.available);
-  const canvasHeight = selectedHeads.length === 3 ? 250 : selectedHeads.length === 2 ? 72 : 92;
+  const canvasHeight = selectedHeads.length === 3 ? 280 : selectedHeads.length === 2 ? 72 : 92;
 
   useEffect(() => {
     const onResize = () => setSizeTick((tick) => tick + 1);
@@ -269,11 +268,13 @@ export function MixPicker({
     ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
     ctx.textBaseline = 'middle';
     vertices.forEach((v, index) => {
-      const dx = centroid[0] - v[0];
-      const dy = centroid[1] - v[1];
+      // Place corner labels outside the gamut so they do not cover any colours.
+      const dx = v[0] - centroid[0];
+      const dy = v[1] - centroid[1];
       const len = Math.hypot(dx, dy) || 1;
-      const lx = v[0] + (dx / len) * 28;
-      const ly = v[1] + (dy / len) * 24;
+      const offset = pickerHeads.length === 2 ? 18 : 24;
+      const lx = v[0] + (dx / len) * offset;
+      const ly = v[1] + (dy / len) * offset;
       const text = `T${pickerHeads[index] + 1}`;
       const width = ctx.measureText(text).width + 14;
       ctx.fillStyle = 'rgba(255,253,248,0.9)';
