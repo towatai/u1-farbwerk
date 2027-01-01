@@ -55,26 +55,6 @@ bash create-u1-farbwerk-lxc.sh --hostname u1-farbwerk
 
 Direct printer sync from a browser tab works best via `localhost` or a `.lan`/`.local` hostname because of the U1's CORS policy.
 
-## Starten
-
-Voraussetzung: Node.js 20 oder neuer.
-
-```bash
-npm install
-npm run dev
-```
-
-Danach die angezeigte Adresse im Browser öffnen, üblicherweise `http://localhost:5173`.
-
-Für eine gebaute Fassung:
-
-```bash
-npm run build
-npm run preview
-```
-
-Der Inhalt von `dist/` ist eine statische Website und kann auf jedem Webserver oder lokal ausgeliefert werden. Wegen der Modul-Worker und der Profildateien sollte sie über HTTP geladen werden, nicht direkt per `file://`.
-
 ## Bedienung
 
 1. Eine `.3mf` aus MakerWorld, Bambu Studio oder einem kompatiblen Slicer ablegen.
