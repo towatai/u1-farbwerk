@@ -133,7 +133,11 @@ pct exec "$CTID" -- env DEBIAN_FRONTEND=noninteractive bash -lc \
 
 echo "Copying the app..."
 pct exec "$CTID" -- mkdir -p /var/www/u1-farbwerk
-pct exec "$CTID" -- tar -C /var/www/u1-farbwerk -xzf - < "$TMP_DIR/$ASSET"
+# pct exec does not reliably forward stdin non-interactively, so push the
+# archive with pct and unpack it inside the container.
+pct push "$CTID" "$TMP_DIR/$ASSET" "/tmp/$ASSET"
+pct exec "$CTID" -- tar -C /var/www/u1-farbwerk -xzf "/tmp/$ASSET"
+pct exec "$CTID" -- rm -f "/tmp/$ASSET"
 
 echo "Writing nginx configuration..."
 TMP_CONF="$TMP_DIR/nginx-default.conf"
