@@ -70,18 +70,19 @@ In `orca-plugin/u1_farbwerk_profile.py` liegt ein optionales Plugin für OrcaSli
 - das aktuell in OrcaSlicer gewählte Druckerprofil im Hintergrund an die Web-App übergeben (lokaler Bridge-Endpunkt `127.0.0.1:47311`; die geöffnete App fragt ihn automatisch ab, ohne dass sich die Website öffnet),
 - bestehende 3MF-Dateien nachträglich auf das aktuell gewählte Druckerprofil umschreiben und als Download bereitstellen.
 
-Installation: In OrcaSlicer unter **Datei → Plugins** die Datei `orca-plugin/u1_farbwerk_profile.py` installieren (alternativ in einen eigenen Unterordner unter `orca_plugins/` kopieren). Die App-Adresse im Plugin-Tab (Standard `http://localhost:80/`) wird nur für die Schaltfläche **Website öffnen** verwendet. Für die Hintergrund-Übergabe muss U1 Farbwerk im Browser geöffnet sein; die App übernimmt den Profilnamen automatisch und speichert ihn im Browser.
+Installation: In OrcaSlicer unter **Datei → Plugins** die Datei `orca-plugin/u1_farbwerk_profile.py` installieren (alternativ in einen eigenen Unterordner unter `orca_plugins/` kopieren). Die App-Adresse im Plugin-Tab (Standard `http://localhost:80/`) muss auf die tatsächlich im Browser geöffnete U1-Farbwerk-Adresse zeigen; sie wird für die Schaltfläche **Website öffnen** und als erlaubte Herkunft für die Hintergrund-Übergabe verwendet. Für die Hintergrund-Übergabe muss U1 Farbwerk im Browser geöffnet sein; die App übernimmt den Profilnamen automatisch und speichert ihn im Browser. Die Bridge gibt den Profilnamen nur an die konfigurierte App-Adresse frei (CORS), nicht an beliebige Websites.
 
 ### Farben mischen
 
-Aus den geladenen Farben der vier Druckköpfe (vom U1 synchronisiert oder manuell eingetragen) erzeugt die App eine Auswahl an Mischfarben. Kombiniert werden nur Druckköpfe mit demselben Material:
+In jeder Quellfarbe öffnet der **Mix**-Button einen Mischfarben-Picker. Aus den geladenen Farben der vier Druckköpfe werden nur Mischungen aus Druckköpfen mit demselben Material angeboten. Es lassen sich 2–3 Komponenten kombinieren (OrcaSlicer-Limit):
 
-- Paare aus zwei Druckköpfen mit 25/75, 50/50 und 75/25,
-- Dreierkombinationen zu je einem Drittel.
+- **Schnellauswahl** für drei von vier Druckköpfen (z. B. CMY, CMK, CYK, MYK),
+- freie Auswahl von 2–3 Druckköpfen,
+- **Color-Picker der erreichbaren Mischungen:** Gradientskala bei 2 Komponenten, Farbdreieck bei 3 Komponenten. Klicken oder Ziehen legt die Mischung fest.
 
-In jeder Quellfarbe öffnet der **Mix**-Button eine horizontale Auswahlleiste mit den verfügbaren Mischfarben. Eine gewählte Mischfarbe wird beim Export als virtuelles Filament (Mixed Filament) in die 3MF geschrieben. OrcaSlicer 2.5.5 oder neuer druckt die Komponenten abwechselnd in dünnen Teilschichten; der Export aktiviert dafür **Mischfarben-Unterschicht** (`enable_mixed_color_sublayer`).
+Die gewählte Mischfarbe wird beim Export als virtuelles Filament (Mixed Filament) in die 3MF geschrieben. OrcaSlicer 2.5.5 oder neuer druckt die Komponenten abwechselnd in dünnen Teilschichten; der Export aktiviert dafür **Mischfarben-Unterschicht** (`enable_mixed_color_sublayer`).
 
-Die im Tool angezeigte Mischfarbe ist eine Näherung. In OrcaSlicer und im Druck erscheint die Mischung als feines Streifenmuster, besonders bei weit auseinanderliegenden Komponentenfarben. Für möglichst gleichmäßige Ergebnisse eignen sich ähnliche Farben und eine kleinere Schichthöhe. Die Auswahl gilt pro Quellfarbe; freies Malen neuer Farben direkt im Modell ist nicht enthalten.
+Die im Tool angezeigte Mischfarbe ist eine subtraktive Näherung. In OrcaSlicer und im Druck erscheint die Mischung als feines Streifenmuster, besonders bei weit auseinanderliegenden Komponentenfarben. Für möglichst gleichmäßige Ergebnisse eignen sich ähnliche Farben und eine kleinere Schichthöhe. Die Auswahl gilt pro Quellfarbe; freies Malen neuer Farben direkt im Modell ist nicht enthalten.
 
 ### Sprache
 
@@ -204,18 +205,19 @@ The option **Keep custom printer profile in OrcaSlicer** is enabled by default. 
 - provide the currently selected OrcaSlicer printer profile to the web app in the background (local bridge endpoint `127.0.0.1:47311`; the open app polls it automatically without opening the website),
 - rewrite an existing 3MF so it references the currently selected printer profile and offer the result as a download.
 
-Installation: in OrcaSlicer open **File → Plugins** and install `orca-plugin/u1_farbwerk_profile.py` (or copy it into its own subfolder under `orca_plugins/`). The app address in the plugin tab (default `http://localhost:80/`) is only used for the **Website öffnen** button. For the background handoff, U1 Farbwerk must be open in the browser; the app picks up the profile name automatically and stores it in the browser.
+Installation: in OrcaSlicer open **File → Plugins** and install `orca-plugin/u1_farbwerk_profile.py` (or copy it into its own subfolder under `orca_plugins/`). The app address in the plugin tab (default `http://localhost:80/`) must match the U1 Farbwerk address actually opened in the browser; it is used for the **Website öffnen** button and as the allowed origin for the background handoff. For the background handoff, U1 Farbwerk must be open in the browser; the app picks up the profile name automatically and stores it in the browser. The bridge only exposes the profile name to the configured app address (CORS), not to arbitrary websites.
 
 ### Mixing colours
 
-From the loaded colours of the four toolheads (synced from the U1 or entered manually), the app derives a palette of mixed colours. Only toolheads with the same material are combined:
+In each source colour, the **Mix** button opens a mixed-colour picker. From the loaded colours of the four toolheads, only mixtures of toolheads with the same material are offered. 2–3 components can be combined (OrcaSlicer limit):
 
-- pairs of two toolheads at 25/75, 50/50 and 75/25,
-- three-way combinations in equal parts.
+- **Quick selection** for three of four printheads (e.g. CMY, CMK, CYK, MYK),
+- free selection of 2–3 printheads,
+- **colour picker of the achievable mixtures:** a gradient bar for 2 components and a colour triangle for 3 components. Clicking or dragging sets the mixture.
 
-In each source colour, the **Mix** button opens a horizontal selection bar with the available mixed colours. A chosen mixed colour is written to the 3MF as a virtual filament (Mixed Filament). OrcaSlicer 2.5.5 or newer prints the components in alternating thin sublayers; the export enables **mixed colour sublayer** (`enable_mixed_color_sublayer`) for this.
+The chosen mixed colour is written to the 3MF as a virtual filament (Mixed Filament). OrcaSlicer 2.5.5 or newer prints the components in alternating thin sublayers; the export enables **mixed colour sublayer** (`enable_mixed_color_sublayer`) for this.
 
-The mixed colour shown in the tool is an approximation. In OrcaSlicer and in the print it appears as a fine stripe pattern, especially when the component colours differ strongly. For the most even result, use similar colours and a smaller layer height. The palette applies per source colour; freehand painting of new colours directly on the model is not included.
+The mixed colour shown in the tool is a subtractive approximation. In OrcaSlicer and in the print it appears as a fine stripe pattern, especially when the component colours differ strongly. For the most even result, use similar colours and a smaller layer height. The selection applies per source colour; freehand painting of new colours directly on the model is not included.
 
 ### Language
 

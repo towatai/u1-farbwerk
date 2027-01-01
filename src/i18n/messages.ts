@@ -199,6 +199,16 @@ const de = {
   'mix.swatchAria': 'Mischfarbe {label} für Quelle {id} wählen',
   'mix.none': 'Keine Mischung möglich: Dafür müssen mindestens zwei Druckköpfe dasselbe Material haben.',
   'mix.unavailable': 'Unterschiedliches Material – nicht mischbar',
+  'mix.quickLabel': 'Schnellauswahl (3 von 4 Druckköpfen)',
+  'mix.componentsLabel': 'Komponenten (2–3 Druckköpfe)',
+  'mix.pickerLabel': 'Mischfarben-Picker aus den ausgewählten Druckköpfen – klicken oder ziehen',
+  'mix.pickerAria': 'Mischfarben-Picker für Quelle {id}',
+  'mix.apply': 'Mischung übernehmen',
+  'mix.minTwo': 'Mindestens 2 Druckköpfe auswählen.',
+  'mix.materialMismatchTitle': 'Material passt nicht zu den ausgewählten Komponenten',
+  'mix.maxThree': 'Maximal 3 Komponenten pro Mischung (OrcaSlicer-Limit).',
+  'mix.notes':
+    'Der Picker zeigt nur Mischungen aus den ausgewählten Druckköpfen: bei 2 Druckköpfen eine Gradientskala, bei 3 ein Dreieck. Die Farbe ist eine subtraktive Näherung; OrcaSlicer druckt die Komponenten in abwechselnden Teilschichten.',
 
   'unused.title': 'Nicht verwendete Quellslots',
   'unused.hint':
@@ -440,6 +450,16 @@ const en: Record<MessageKey, string> = {
   'mix.swatchAria': 'Choose mixed colour {label} for source {id}',
   'mix.none': 'No mixing possible: at least two printheads must use the same material.',
   'mix.unavailable': 'Different materials – cannot be mixed',
+  'mix.quickLabel': 'Quick selection (3 of 4 printheads)',
+  'mix.componentsLabel': 'Components (2–3 printheads)',
+  'mix.pickerLabel': 'Mixed-colour picker from the selected printheads – click or drag',
+  'mix.pickerAria': 'Mixed-colour picker for source {id}',
+  'mix.apply': 'Use mixture',
+  'mix.minTwo': 'Select at least 2 printheads.',
+  'mix.materialMismatchTitle': 'Material does not match the selected components',
+  'mix.maxThree': 'At most 3 components per mixture (OrcaSlicer limit).',
+  'mix.notes':
+    'The picker shows only mixtures of the selected printheads: a gradient bar for 2 printheads and a triangle for 3. The colour is a subtractive approximation; OrcaSlicer prints the components in alternating sublayers.',
 
   'unused.title': 'Unused source slots',
   'unused.hint':

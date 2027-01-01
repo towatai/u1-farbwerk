@@ -7,7 +7,7 @@
 # name = "U1 Farbwerk Profile"
 # description = "U1 Farbwerk: provides the selected OrcaSlicer printer profile to the web app in the background and patches existing 3MF files. / Uebernimmt das gewaehlte Druckerprofil im Hintergrund in U1 Farbwerk und passt bestehende 3MF-Dateien an."
 # author = "towatai"
-# version = "1.1.1"
+# version = "1.1.2"
 # ///
 
 import base64
@@ -128,19 +128,64 @@ class _ProfileBridgeHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass
 
+    def _allowed_origin(self):
+        plugin = type(self).plugin
+        app_url = getattr(plugin, "_app_url", "") if plugin is not None else ""
+        try:
+            parts = urllib.parse.urlsplit((app_url or DEFAULT_APP_URL).strip())
+            scheme = (parts.scheme or "http").lower()
+            netloc = parts.netloc.lower()
+            if scheme == "http" and netloc.endswith(":80"):
+                netloc = netloc[:-3]
+            elif scheme == "https" and netloc.endswith(":443"):
+                netloc = netloc[:-4]
+            if netloc:
+                return "%s://%s" % (scheme, netloc)
+        except Exception:
+            pass
+        return ""
+
+    def _request_origin(self):
+        return (self.headers.get("Origin") or "").strip()
+
+    def _origin_allowed(self):
+        origin = self._request_origin()
+        if not origin:
+            return True
+        allowed = self._allowed_origin()
+        return bool(allowed) and origin.lower() == allowed.lower()
+
     def _send_cors_headers(self):
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "*")
-        self.send_header("Access-Control-Allow-Private-Network", "true")
+        origin = self._request_origin()
+        allowed = self._allowed_origin()
+        if origin and allowed and origin.lower() == allowed.lower():
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Private-Network", "true")
+        elif not origin:
+            self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
         self.send_header("Cache-Control", "no-store")
 
+    def _send_denied(self):
+        self.send_response(403)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+
     def do_OPTIONS(self):
+        if not self._origin_allowed():
+            self._send_denied()
+            return
         self.send_response(204)
         self._send_cors_headers()
         self.end_headers()
 
     def do_GET(self):
+        if not self._origin_allowed():
+            self._send_denied()
+            return
         path = urllib.parse.urlsplit(self.path).path
         if path != "/profile":
             self.send_response(404)
@@ -187,8 +232,8 @@ PAGE_HTML = r"""<!doctype html>
     <div id="profile" class="profile" data-i18n="reading">wird gelesen ...</div>
     <button id="sendBtn" type="button" data-i18n="sendBtn">Profil im Hintergrund senden</button>
     <div id="sendStatus" class="status"></div>
-    <p data-i18n="info">Solange U1 Farbwerk im Browser geoeffnet ist, uebernimmt die App das Profil automatisch im Hintergrund. Die Website wird dabei nicht geoeffnet.</p>
-    <label for="appUrl" data-i18n="appUrl">Adresse von U1 Farbwerk (nur fuer "Website oeffnen")</label>
+    <p data-i18n="info">Solange U1 Farbwerk im Browser geoeffnet ist und die Adresse hier mit der App uebereinstimmt, uebernimmt die App das Profil automatisch im Hintergrund. Die Website wird dabei nicht geoeffnet.</p>
+    <label for="appUrl" data-i18n="appUrl">Adresse von U1 Farbwerk (auch fuer die Hintergrund-Uebergabe)</label>
     <input id="appUrl" type="text" spellcheck="false" value="http://localhost:80/">
     <button id="openBtn" class="secondary" type="button" data-i18n="openBtn">Website oeffnen</button>
   </div>
@@ -208,8 +253,8 @@ const I18N = {
     reading: 'wird gelesen ...',
     noProfile: 'Kein Druckerprofil erkannt',
     sendBtn: 'Profil im Hintergrund senden',
-    info: 'Solange U1 Farbwerk im Browser geoeffnet ist, uebernimmt die App das Profil automatisch im Hintergrund. Die Website wird dabei nicht geoeffnet.',
-    appUrl: 'Adresse von U1 Farbwerk (nur fuer "Website oeffnen")',
+    info: 'Solange U1 Farbwerk im Browser geoeffnet ist und die Adresse hier mit der App uebereinstimmt, uebernimmt die App das Profil automatisch im Hintergrund. Die Website wird dabei nicht geoeffnet.',
+    appUrl: 'Adresse von U1 Farbwerk (auch fuer die Hintergrund-Uebergabe)',
     openBtn: 'Website oeffnen',
     patchTitle: 'Bestehende 3MF anpassen',
     patchInfo: 'Schreibt das aktuell gewaehlte Druckerprofil in eine bereits exportierte 3MF. Die Datei wird heruntergeladen und muss danach in OrcaSlicer neu geoeffnet werden.',
@@ -227,8 +272,8 @@ const I18N = {
     reading: 'reading ...',
     noProfile: 'No printer profile detected',
     sendBtn: 'Send profile in background',
-    info: 'While U1 Farbwerk is open in the browser, the app picks up the profile automatically in the background. The website is not opened.',
-    appUrl: 'U1 Farbwerk address (only for "Open website")',
+    info: 'While U1 Farbwerk is open in the browser and the address here matches the app, the app picks up the profile automatically in the background. The website is not opened.',
+    appUrl: 'U1 Farbwerk address (also used for background sync)',
     openBtn: 'Open website',
     patchTitle: 'Patch existing 3MF',
     patchInfo: 'Writes the currently selected printer profile into an existing 3MF. The file is downloaded and must then be reopened in OrcaSlicer.',

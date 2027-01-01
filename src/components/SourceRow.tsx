@@ -3,8 +3,9 @@ import { Palette, X } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { Translate } from '../i18n/messages';
 import { readableTextOn } from '../lib/colors';
-import type { MixedPaletteEntry } from '../lib/mixing';
+import type { MixedComponent, MixedPaletteEntry } from '../lib/mixing';
 import type { SourceFilament, TargetHead } from '../lib/threeMf';
+import { MixPicker } from './MixPicker';
 
 interface Props {
   source: SourceFilament;
@@ -13,6 +14,7 @@ interface Props {
   mixedPalette?: MixedPaletteEntry[];
   disabledHeads?: number[];
   onAssign: (target: number) => void;
+  onAssignMix?: (components: MixedComponent[]) => void;
   onRemove?: () => void;
 }
 
@@ -35,19 +37,26 @@ function usageLabel(source: SourceFilament, t: Translate, numberLocale: string):
   return parts.length ? parts.join(', ') : t('source.unused');
 }
 
-export function SourceRow({ source, target, heads, mixedPalette = [], disabledHeads = [], onAssign, onRemove }: Props) {
+export function SourceRow({
+  source,
+  target,
+  heads,
+  mixedPalette = [],
+  disabledHeads = [],
+  onAssign,
+  onAssignMix,
+  onRemove,
+}: Props) {
   const { t, locale } = useI18n();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const numberLocale = locale === 'de' ? 'de-DE' : 'en-US';
   const selectedMixed = target >= 4 ? mixedPalette[target - 4] : undefined;
-  const availableMixes = mixedPalette
-    .map((entry, index) => ({ entry, target: index + 4 }))
-    .filter(({ entry }) => entry.available);
-  const hasAvailableMix = availableMixes.length > 0;
-  const mixLabel = (entry: MixedPaletteEntry) =>
-    entry.components
-      .map((component) => `T${component.head + 1} ${Math.round(component.ratio * 100)} %`)
-      .join(' + ');
+  const presentHeads = heads.map((_, index) => index).filter((index) => !disabledHeads.includes(index));
+  const canMix =
+    Boolean(onAssignMix) &&
+    presentHeads.some((a, i) =>
+      presentHeads.slice(i + 1).some((b) => heads[a].material === heads[b].material),
+    );
   return (
     <li className={`source-row${source.used ? '' : ' source-row-unused'}`}>
       <div className="source-identity">
@@ -83,7 +92,7 @@ export function SourceRow({ source, target, heads, mixedPalette = [], disabledHe
             </button>
           );
         })}
-        {hasAvailableMix ? (
+        {canMix ? (
           <button
             type="button"
             className={`target-button target-mix-toggle${selectedMixed ? ' is-active' : ''}`}
@@ -106,33 +115,20 @@ export function SourceRow({ source, target, heads, mixedPalette = [], disabledHe
           </button>
         ) : null}
       </div>
-      {paletteOpen ? (
-        <div className="mix-palette">
-          <p className="mix-palette-title">{t('mix.chooseFor', { id: source.id })}</p>
-          <p className="mix-palette-hint">{t('mix.hint')}</p>
-          <div className="mix-palette-grid" role="group" aria-label={t('mix.chooseFor', { id: source.id })}>
-            {availableMixes.map(({ entry, target: mixTarget }) => {
-              const active = target === mixTarget;
-              const label = mixLabel(entry);
-              return (
-                <button
-                  key={entry.key}
-                  type="button"
-                  className={`mix-swatch${active ? ' is-active' : ''}`}
-                  style={{ backgroundColor: entry.color }}
-                  aria-pressed={active}
-                  aria-label={t('mix.swatchAria', { label, id: source.id })}
-                  title={`${label} · ${entry.color}`}
-                  onClick={() => {
-                    onAssign(mixTarget);
-                    setPaletteOpen(false);
-                  }}
-                />
-              );
-            })}
-          </div>
-          {!hasAvailableMix ? <p className="mix-palette-empty">{t('mix.none')}</p> : null}
-        </div>
+      {paletteOpen && canMix && onAssignMix ? (
+        <MixPicker
+          key={`${target}-${heads.map((head) => `${head.color}:${head.material}`).join('|')}`}
+          sourceId={source.id}
+          sourceColor={source.color}
+          sourceMaterial={source.material}
+          heads={heads}
+          disabledHeads={disabledHeads}
+          initialComponents={selectedMixed?.available ? selectedMixed.components : undefined}
+          onApply={(components) => {
+            onAssignMix(components);
+            setPaletteOpen(false);
+          }}
+        />
       ) : null}
       {onRemove ? (
         <button

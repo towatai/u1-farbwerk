@@ -24,7 +24,11 @@ import { useI18n } from './i18n';
 import type { Translate } from './i18n/messages';
 import type { TargetMaterial } from './lib/colors';
 import { applyPrinterToMapping } from './lib/mapping';
-import { generateMixedPalette } from './lib/mixing';
+import {
+  buildMixedEntry,
+  mixedRecipeKey,
+  type MixedComponent,
+} from './lib/mixing';
 import {
   fetchPrinterSlots,
   PrinterSyncError,
@@ -149,6 +153,11 @@ interface ResultState {
   url: string;
 }
 
+interface CustomMix {
+  key: string;
+  components: MixedComponent[];
+}
+
 const tick = (ms = 30) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 function sourceSummary(project: ParsedProject, t: Translate): string {
@@ -184,6 +193,7 @@ export default function App() {
   const [printerProfileName, setPrinterProfileName] = useState(
     () => INITIAL_PROFILE_FROM_URL ?? readPrinterProfileName(),
   );
+  const [customMixes, setCustomMixes] = useState<CustomMix[]>([]);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<AppError | null>(null);
   const [result, setResult] = useState<ResultState | null>(null);
@@ -283,6 +293,7 @@ export default function App() {
     setScene(null);
     setMapping([]);
     setHeads(EMPTY_HEADS);
+    setCustomMixes([]);
     setPreviewPlateId(null);
     setPlateMode('all');
     setSelectedPlateIds([]);
@@ -324,6 +335,7 @@ export default function App() {
         setPrinter(null);
         setMapping(defaults.mapping);
         setHeads(defaults.heads);
+        setCustomMixes([]);
         setPreviewPlateId(plateIds[0] ?? null);
         setPlateMode('all');
         setSelectedPlateIds(plateIds);
@@ -369,7 +381,10 @@ export default function App() {
   );
   const noPlateSelected = multiPlate && plateMode === 'selected' && outputPlateIds.length === 0;
 
-  const mixedPalette = useMemo(() => generateMixedPalette(heads), [heads]);
+  const mixedPalette = useMemo(
+    () => customMixes.map((mix) => buildMixedEntry(heads, mix.components, mix.key)),
+    [customMixes, heads],
+  );
   const targetColors = useMemo(
     () => [...heads.map((head) => head.color), ...mixedPalette.map((entry) => entry.color)],
     [heads, mixedPalette],
@@ -500,6 +515,7 @@ export default function App() {
         const applied = applyPrinterToMapping(targetProject.filaments, targetMapping, snapshot.slots);
         setHeads(applied.heads);
         setMapping(applied.mapping);
+        setCustomMixes([]);
         assignedHeadCount = new Set(
           applied.mapping.filter((head, sourceIndex) => head >= 0 && targetProject.filaments[sourceIndex]?.used),
         ).size;
@@ -542,6 +558,7 @@ export default function App() {
       const defaults = defaultMapping(project.filaments);
       setMapping(defaults.mapping);
       setHeads(defaults.heads);
+      setCustomMixes([]);
       invalidateResult();
     }
   };
@@ -553,11 +570,26 @@ export default function App() {
 
   const changeHeadMaterial = (index: number, material: TargetMaterial) => {
     const nextHeads = heads.map((head, i) => (i === index ? { ...head, material } : head));
-    const nextPalette = generateMixedPalette(nextHeads);
+    const nextPalette = customMixes.map((mix) => buildMixedEntry(nextHeads, mix.components, mix.key));
     setHeads(nextHeads);
     setMapping((current) =>
       current.map((target) => (target >= 4 && !nextPalette[target - 4]?.available ? UNASSIGNED : target)),
     );
+    invalidateResult();
+  };
+
+  const assignMixedSource = (sourceIndex: number, components: MixedComponent[]) => {
+    if (!project) return;
+    const entry = buildMixedEntry(heads, components);
+    if (!entry.available) return;
+    const key = mixedRecipeKey(entry.components);
+    const existing = customMixes.findIndex((mix) => mix.key === key);
+    let paletteIndex = existing;
+    if (existing < 0) {
+      paletteIndex = customMixes.length;
+      setCustomMixes((current) => [...current, { key, components: entry.components }]);
+    }
+    setMapping((current) => current.map((target, index) => (index === sourceIndex ? paletteIndex + 4 : target)));
     invalidateResult();
   };
 
@@ -657,6 +689,7 @@ export default function App() {
               mixedPalette={mixedPalette}
               disabledHeads={disabledHeads}
               onAssign={(target) => assignSource(source.index, target)}
+              onAssignMix={(components) => assignMixedSource(source.index, components)}
               onRemove={source.used ? undefined : () => excludeSource(source.index)}
             />
           ))}
