@@ -1,10 +1,14 @@
 # U1 Farbwerk
 
-Browser-Konverter für MakerWorld- und Bambu-Studio-3MF-Projekte auf den **Snapmaker U1**. Farben werden auf die vier Druckköpfe T1 bis T4 verteilt, das Ergebnis ist ein Projekt für den normalen **OrcaSlicer 2.5.5 oder neuer**.
+[Deutsch](#deutsch) · [English](#english)
+
+## Deutsch
+
+Browser-Konverter für MakerWorld- und Bambu-Studio-3MF-Projekte auf dem **Snapmaker U1**. Farben werden auf die vier Druckköpfe T1 bis T4 verteilt, das Ergebnis ist ein Projekt für den normalen **OrcaSlicer 2.5.5 oder neuer**.
 
 Die Datei bleibt auf dem Rechner. Es gibt keinen Server, keinen Upload und keine Telemetrie.
 
-## Docker
+### Docker
 
 ```bash
 git clone https://github.com/towatai/u1-farbwerk.git
@@ -14,7 +18,7 @@ docker compose up -d --build
 
 Die App läuft danach auf `http://<host>:8080`. Der Container nutzt einen unprivilegierten nginx, liefert nur die gebauten Dateien aus und enthält keine Datenbank. Für die direkte U1-Synchronisierung aus dem Browser muss die Seite über `localhost` oder einen Hostnamen auf `.lan`/`.local` geöffnet werden, damit die CORS-Regeln des U1 greifen.
 
-## Proxmox LXC
+### Proxmox LXC
 
 Auf dem Proxmox-Host als root ausführen:
 
@@ -36,36 +40,7 @@ update                             # oder direkt in der Container-Konsole
 update v1.0.3                      # bestimmtes Release installieren
 ```
 
-## English
-
-**U1 Farbwerk** is a browser-based converter for MakerWorld and Bambu Studio 3MF projects on the **Snapmaker U1**. It maps source colours to the U1 toolheads and writes a project for stock **OrcaSlicer 2.5.5 or newer**. Everything runs locally in your browser; the 3MF file never leaves your computer.
-
-- Assign any number of source colours to the U1 toolheads; unused slots and free toolheads stay unassigned.
-- Synchronise loaded colours and materials directly from the U1 via Moonraker, including toolhead modifications with more than four heads (preview and assignment; four-head output is supported by the bundled stock profiles).
-- 3D preview with crisp painted colour boundaries and the final printhead colours, project thumbnails, German/English UI, multi-plate selection and automatic printer sync.
-- Only 3MF projects are supported, not STL. The result is a 3MF project, not sliced G-code; check it in OrcaSlicer before printing.
-
-Docker:
-
-```bash
-git clone https://github.com/towatai/u1-farbwerk.git
-cd u1-farbwerk
-docker compose up -d --build
-```
-
-Proxmox LXC, run as root on the Proxmox host:
-
-```bash
-curl -fsSL "https://raw.githubusercontent.com/towatai/u1-farbwerk/main/deploy/proxmox/create-u1-farbwerk-lxc.sh?nocache=$(date +%s)" \
-  -o create-u1-farbwerk-lxc.sh
-bash create-u1-farbwerk-lxc.sh --hostname u1-farbwerk
-```
-
-Inside the container the `update` command downloads the latest release, verifies its SHA-256 checksum and replaces the app files. Run `pct exec <CTID> -- update` from the Proxmox host or `update` inside the container; `update v1.0.3` installs a specific release.
-
-Direct printer sync from a browser tab works best via `localhost` or a `.lan`/`.local` hostname because of the U1's CORS policy.
-
-## Bedienung
+### Bedienung
 
 1. Eine `.3mf` aus MakerWorld, Bambu Studio oder einem kompatiblen Slicer ablegen.
 2. Die verwendeten Quellfarben auf T1 bis T4 verteilen. Mehrere Quellfarben dürfen auf demselben Druckkopf landen; sie drucken dann in der Farbe, die auf der Druckkopfkarte eingestellt ist.
@@ -74,11 +49,11 @@ Direct printer sync from a browser tab works best via `localhost` or a `.lan`/`.
 4. **U1-Projekt erstellen** und die fertige `<name>_U1.3mf` herunterladen.
 5. Das Ergebnis in OrcaSlicer ab 2.5.5 öffnen, die Vorschau prüfen und slicen.
 
-## Sprache
+### Sprache
 
 Oben rechts schaltet **DE / EN** die Sprache mit einem Klick um. Beim ersten Besuch wird die Browsersprache erkannt: deutsche Varianten werden Deutsch, alle anderen Sprachen Englisch. Eine manuelle Auswahl bleibt im Browser gespeichert. Die gesamte Oberfläche, Meldungen und Fehlertipps sind auf Deutsch und Englisch verfügbar.
 
-## Mit dem Drucker synchronisieren
+### Mit dem Drucker synchronisieren
 
 Nach dem Laden der ersten 3MF und solange keine Druckeradresse gespeichert ist, erscheint auf dem Hauptbildschirm einmalig der Einrichtungsassistent **Snapmaker U1 verbinden**. Mit **Später** lässt er sich schließen und wird dann nicht bei jedem weiteren Laden erneut angezeigt. Auf der Startseite vor dem Laden einer Datei erscheint er nicht. Das Synchronisierungsformular im Arbeitsbereich ist ohne gespeicherte Adresse direkt aufgeklappt.
 
@@ -98,7 +73,7 @@ Unterstützt werden die Materialprofile PLA, PETG, ABS und TPU. Meldet der U1 ei
 
 Die direkte Abfrage funktioniert nur, wenn der Browser den Drucker im lokalen Netzwerk erreichen darf. Bei geänderter `moonraker.conf` können alternative CORS-Regeln nötig sein. Die App sendet nur eine Leseanfrage und ändert nichts am Drucker.
 
-## Was die Konvertierung macht
+### Was die Konvertierung macht
 
 - liest Objekte, Platten, Filamente und aufgemalte Flächen (`paint_color`) aus dem Quellprojekt,
 - lässt ungenutzte Quellslots und freie U1-Druckköpfe unzugeordnet,
@@ -110,7 +85,7 @@ Die direkte Abfrage funktioniert nur, wenn der Browser den Drucker im lokalen Ne
 - erzeugt eine Vorschau der Platten aus der aktuellen Farbzuordnung,
 - lässt die Quelldatei unangetastet.
 
-## Grenzen
+### Grenzen
 
 - **Nur 3MF.** STL wird nicht unterstützt, weil STL keine Farben oder Projektstruktur enthält.
 - **Maximal vier Druckköpfe.** Bei mehr als vier verwendeten Farben muss das Modell auf vier Farben reduziert werden. Das ist im Konverter ausdrücklich Teil der Zuordnung.
@@ -122,11 +97,11 @@ Die direkte Abfrage funktioniert nur, wenn der Browser den Drucker im lokalen Ne
 - Das Ergebnis ersetzt keine Prüfung in OrcaSlicer. Vor dem Druck besonders auf Farbzuordnung, Material, Stützstrukturen und Bauraum achten.
 - Es werden nur übliche Projekt-3MFs von Bambu Studio, MakerWorld und OrcaSlicer unterstützt. Reine Geometrie-3MFs ohne Projekteinstellungen werden als ein Filament auf T1 vorbereitet.
 
-## Profile
+### Profile
 
 Die 256 Projektkonfigurationen unter `public/u1-configs/` sind fertig enthalten: die U1-Standardprofile aus OrcaSlicer 2.5.5 für jede Kombination aus PLA, PETG, ABS und TPU auf den vier Druckköpfen. Die Profile stammen aus dem Open-Source-Projekt OrcaSlicer und stehen unter AGPL-3.0. Der Anwendungscode in diesem Projekt steht unter MIT, siehe `LICENSE`.
 
-## Technik
+### Technik
 
 - Vite, React, TypeScript
 - Three.js für Vorschau und Projektminiaturen
@@ -134,3 +109,111 @@ Die 256 Projektkonfigurationen unter `public/u1-configs/` sind fertig enthalten:
 - OrcaSlicer-2.5.5-Profile für den Snapmaker U1
 
 Keine Verbindung zu Bambu Lab, MakerWorld, Snapmaker oder OrcaSlicer; die Namen werden nur zur Beschreibung der Kompatibilität genannt.
+
+## English
+
+Browser-based converter for MakerWorld and Bambu Studio 3MF projects on the **Snapmaker U1**. Colours are distributed across the four toolheads T1 to T4, and the result is a project for stock **OrcaSlicer 2.5.5 or newer**.
+
+The file stays on your computer. There is no server, no upload and no telemetry.
+
+### Docker
+
+```bash
+git clone https://github.com/towatai/u1-farbwerk.git
+cd u1-farbwerk
+docker compose up -d --build
+```
+
+The app is then available at `http://<host>:8080`. The container uses an unprivileged nginx, serves only the built files and contains no database. For direct U1 sync from the browser, the page must be opened via `localhost` or a `.lan`/`.local` hostname so that the U1's CORS rules apply.
+
+### Proxmox LXC
+
+Run as root on the Proxmox host:
+
+```bash
+curl -fsSL "https://raw.githubusercontent.com/towatai/u1-farbwerk/main/deploy/proxmox/create-u1-farbwerk-lxc.sh?nocache=$(date +%s)" \
+  -o create-u1-farbwerk-lxc.sh
+bash create-u1-farbwerk-lxc.sh --hostname u1-farbwerk
+```
+
+The script downloads the latest GitHub release including SHA-256 verification, creates an unprivileged Debian 12 container, installs nginx and copies in the app. It requires neither a local checkout nor Node.js on the Proxmox host. `--release v1.0.0` selects a specific release, `--repo OWNER/NAME` a fork. Further options: `--ip`, `--storage`, `--bridge`, `--cores`, `--memory`, `--disk`.
+
+New releases are triggered by a Git tag such as `v1.0.1`. The GitHub Action builds the app, creates `u1-farbwerk-dist.tar.gz` including `.sha256` and attaches both to the release.
+
+The container has an `update` command installed. It downloads the latest release, verifies the SHA-256 checksum and replaces the app files:
+
+```bash
+pct exec <CTID> -- update          # from the Proxmox host
+update                             # or directly in the container console
+update v1.0.3                      # install a specific release
+```
+
+### Usage
+
+1. Drop a `.3mf` from MakerWorld, Bambu Studio or a compatible slicer.
+2. Assign the source colours in use to T1 to T4. Multiple source colours may map to the same toolhead; they then print in the colour set on the toolhead card.
+   Unused source slots are assigned to no toolhead by default and appear collapsed under **Nicht verwendete Quellslots** (unused source slots). To include them anyway, enable them there with **Einbeziehen** (include).
+3. Check the colour and material for each toolhead. The cards show which source colours are assigned. Clicking a source chip applies its colour and material. Unused toolheads stay empty and do not need to be assigned; for three colours on the U1, that is the fourth head, for example.
+4. Click **U1-Projekt erstellen** (Create U1 project) and download the resulting `<name>_U1.3mf`.
+5. Open the result in OrcaSlicer 2.5.5 or newer, check the preview and slice.
+
+### Language
+
+At the top right, **DE / EN** switches the language with a single click. On first visit the browser language is detected: German variants use German, all other languages use English. A manual choice is stored in the browser. The entire interface, messages and error hints are available in German and English.
+
+### Syncing with the printer
+
+After loading the first 3MF, and as long as no printer address is stored, the setup assistant **Snapmaker U1 verbinden** (Connect Snapmaker U1) appears once on the main screen. With **Später** (Later) it can be dismissed and will not be shown again on every subsequent load. It does not appear on the start page before a file is loaded. The sync form in the workspace is expanded directly when no address is stored.
+
+The colours and materials configured on the U1 can be loaded directly from the printer:
+
+1. Open the app via **`http://localhost:5173`**. The U1 allows browser access from `localhost`, but not from `127.0.0.1`.
+2. In the **Mit Snapmaker U1 synchronisieren** (Sync with Snapmaker U1) section, enter the printer's address, for example `192.168.1.50` or `u1.local`. An API key is optional if Moonraker requires one. The address is stored in the browser and persists after closing the page. On the next visit, **Gespeicherter U1** (Saved U1) appears with **Vom U1 laden** (Load from U1) and **Ändern** (Change), so the address only needs adjusting when necessary. The API key is not stored.
+3. Click **Vom U1 laden** (Load from U1). The app reads `/printer/objects/list` and counts the extruder objects reported there (`extruder`, `extruder1`, ...). This also detects modifications with more than four toolheads. The filament data comes from `print_task_config` via Moonraker (`GET /printer/objects/query?print_task_config`), the same source used by OrcaSlicer's U1 agent.
+4. Assigned toolheads receive their colour and material from the printer. The interface shows as many toolheads as the printer reports. The model colours are distributed so that as many assigned toolheads as possible are used and the colours match as well as possible overall. Unassigned toolheads stay locked and do not need to be assigned.
+5. The 3D preview then uses only the colours of the U1 toolheads. The source colours and their assignment are collapsed in the normal case and intended only for manual corrections.
+
+If a printer address is stored, the app automatically tries to sync when a 3MF is loaded. If the U1 is unreachable, the project remains editable with the source colours; the interface offers retrying, changing the address and "Continue without sync".
+
+**Output with more than four toolheads:** The bundled OrcaSlicer stock profiles for the U1 are designed for four extruders. If more toolheads are detected, preview and assignment work for all detected heads, but 3MF export remains disabled. To export with such a mod, the app needs a custom printer profile with the matching number of extruders.
+
+The supported material profiles are PLA, PETG, ABS and TPU. If the U1 reports another material, it is mapped to the matching base profile (for example PLA-CF to PLA).
+
+Direct querying only works if the browser is allowed to reach the printer on the local network. Modified `moonraker.conf` may require alternative CORS rules. The app only sends a read request and does not change anything on the printer.
+
+### What the conversion does
+
+- reads objects, plates, filaments and painted areas (`paint_color`) from the source project,
+- leaves unused source slots and free U1 toolheads unassigned,
+- rewrites all object, part and colour references to the four U1 slots,
+- fully replaces the printer settings with the U1 stock profiles from OrcaSlicer 2.5.5 (0.4 mm nozzles, 0.20 mm standard),
+- uses one of four material profiles per toolhead: Generic PLA, Generic PETG, Snapmaker ABS or Generic TPU,
+- keeps object positions unchanged,
+- removes printer-specific plate settings such as the source manufacturer's by-object print mode,
+- generates a preview of the plates from the current colour assignment,
+- leaves the source file untouched.
+
+### Limitations
+
+- **3MF only.** STL is not supported because STL contains no colours or project structure.
+- **Maximum four toolheads.** With more than four colours in use, the model must be reduced to four colours. This is explicitly part of the assignment in the converter.
+- **No automatic rearrangement.** Objects keep their position from the source project. If a model is intended for a larger Bambu bed, the objects must be dragged onto the U1 bed in OrcaSlicer.
+- **No creator tuning.** The creator's process and filament settings are not adopted. The U1 stock profiles apply.
+- **Colour gradients and special filaments** are treated as a single colour.
+- **Preview limit:** The 3D preview renders up to 3,000,000 faces (including sub-triangles generated from colour trees), the project thumbnails up to 2,000,000. Beyond that the preview is truncated; the conversion remains complete.
+- **Multiple plates:** For projects with multiple plates, you can choose whether to export **all plates** or **only selected plates**. The preview centres each plate individually on the U1 bed so that distant plates are fully visible too. The source colours shown depend on the plate selected in the preview (P1, P2, etc.), independent of the export selection. If only individual plates are exported, they are numbered consecutively in the result and moved onto the U1 bed; when exporting all plates, the Bambu plate arrangement is preserved.
+- The result does not replace checking in OrcaSlicer. Before printing, pay particular attention to colour assignment, material, supports and build volume.
+- Only common project 3MFs from Bambu Studio, MakerWorld and OrcaSlicer are supported. Geometry-only 3MFs without project settings are prepared as a single filament on T1.
+
+### Profiles
+
+The 256 project configurations under `public/u1-configs/` are included ready-made: the U1 stock profiles from OrcaSlicer 2.5.5 for every combination of PLA, PETG, ABS and TPU on the four toolheads. The profiles come from the open-source OrcaSlicer project and are licensed under AGPL-3.0. The application code in this project is licensed under MIT, see `LICENSE`.
+
+### Technical
+
+- Vite, React, TypeScript
+- Three.js for preview and project thumbnails
+- fflate for 3MF archives
+- OrcaSlicer 2.5.5 profiles for the Snapmaker U1
+
+No affiliation with Bambu Lab, MakerWorld, Snapmaker or OrcaSlicer; the names are only mentioned to describe compatibility.
