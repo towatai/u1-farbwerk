@@ -19,7 +19,7 @@ Die App läuft danach auf `http://<host>:8080`. Der Container nutzt einen unpriv
 Auf dem Proxmox-Host als root ausführen:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/towatai/u1-farbwerk/main/deploy/proxmox/create-u1-farbwerk-lxc.sh \
+curl -fsSL "https://raw.githubusercontent.com/towatai/u1-farbwerk/main/deploy/proxmox/create-u1-farbwerk-lxc.sh?nocache=$(date +%s)" \
   -o create-u1-farbwerk-lxc.sh
 bash create-u1-farbwerk-lxc.sh --hostname u1-farbwerk
 ```
@@ -56,7 +56,7 @@ docker compose up -d --build
 Proxmox LXC, run as root on the Proxmox host:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/towatai/u1-farbwerk/main/deploy/proxmox/create-u1-farbwerk-lxc.sh \
+curl -fsSL "https://raw.githubusercontent.com/towatai/u1-farbwerk/main/deploy/proxmox/create-u1-farbwerk-lxc.sh?nocache=$(date +%s)" \
   -o create-u1-farbwerk-lxc.sh
 bash create-u1-farbwerk-lxc.sh --hostname u1-farbwerk
 ```
