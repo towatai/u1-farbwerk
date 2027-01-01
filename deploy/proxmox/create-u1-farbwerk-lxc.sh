@@ -5,7 +5,7 @@
 # the Proxmox host.
 set -euo pipefail
 
-CTID="${CTID:-120}"
+CTID="${CTID:-}"
 HOSTNAME="${HOSTNAME:-u1-farbwerk}"
 CORES="${CORES:-1}"
 MEMORY="${MEMORY:-256}"
@@ -22,7 +22,7 @@ usage() {
 Usage: $0 [options]
 
 Options (or matching environment variables):
-  --ctid ID             Container id (default: 120)
+  --ctid ID             Container id (default: next free id)
   --hostname NAME       Container hostname (default: u1-farbwerk)
   --ip CONFIG           pct net0 ip setting (default: ip=dhcp)
   --storage STORAGE     Rootfs storage (default: local-lvm)
@@ -69,6 +69,33 @@ for command in pct pveam tar curl sha256sum; do
     exit 1
   fi
 done
+
+find_free_ctid() {
+  if command -v pvesh >/dev/null 2>&1; then
+    local next_id
+    next_id="$(pvesh get /cluster/nextid 2>/dev/null | tr -d '[:space:]')"
+    if [[ "$next_id" =~ ^[0-9]+$ ]]; then
+      echo "$next_id"
+      return 0
+    fi
+  fi
+  local candidate
+  for candidate in $(seq 100 999); do
+    if [[ ! -f "/etc/pve/lxc/$candidate.conf" && ! -f "/etc/pve/qemu-server/$candidate.conf" ]]; then
+      echo "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
+if [[ -z "$CTID" ]]; then
+  if ! CTID="$(find_free_ctid)"; then
+    echo "No free container id found. Pass one explicitly with --ctid." >&2
+    exit 1
+  fi
+  echo "No container id given, using next free id: $CTID"
+fi
 
 if pct status "$CTID" >/dev/null 2>&1; then
   echo "Container $CTID already exists. Choose another --ctid." >&2
