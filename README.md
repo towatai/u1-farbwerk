@@ -67,10 +67,10 @@ Standardmäßig ist die Option **Benutzerdefiniertes Druckerprofil in OrcaSlicer
 
 In `orca-plugin/u1_farbwerk_profile.py` liegt ein optionales Plugin für OrcaSlicer 2.5.5 oder neuer. Es fügt den Tab **U1 Farbwerk** hinzu und kann:
 
-- das aktuell in OrcaSlicer gewählte Druckerprofil an die Web-App senden (Button oder automatisch bei Profilwechsel über die App-Adresse mit `?orcaProfile=...`),
+- das aktuell in OrcaSlicer gewählte Druckerprofil im Hintergrund an die Web-App übergeben (lokaler Bridge-Endpunkt `127.0.0.1:47311`; die geöffnete App fragt ihn automatisch ab, ohne dass sich die Website öffnet),
 - bestehende 3MF-Dateien nachträglich auf das aktuell gewählte Druckerprofil umschreiben und als Download bereitstellen.
 
-Installation: In OrcaSlicer unter **Datei → Plugins** die Datei `orca-plugin/u1_farbwerk_profile.py` installieren (alternativ in einen eigenen Unterordner unter `orca_plugins/` kopieren). Im Plugin-Tab die Adresse der App eintragen, standardmäßig `http://localhost:5173/`. Beim Senden öffnet das Plugin die App-Adresse; die Web-App übernimmt den Profilnamen automatisch und speichert ihn im Browser.
+Installation: In OrcaSlicer unter **Datei → Plugins** die Datei `orca-plugin/u1_farbwerk_profile.py` installieren (alternativ in einen eigenen Unterordner unter `orca_plugins/` kopieren). Die App-Adresse im Plugin-Tab (Standard `http://localhost:80/`) wird nur für die Schaltfläche **Website öffnen** verwendet. Für die Hintergrund-Übergabe muss U1 Farbwerk im Browser geöffnet sein; die App übernimmt den Profilnamen automatisch und speichert ihn im Browser.
 
 ### Farben mischen
 
@@ -201,10 +201,10 @@ The option **Keep custom printer profile in OrcaSlicer** is enabled by default. 
 
 `orca-plugin/u1_farbwerk_profile.py` is an optional plugin for OrcaSlicer 2.5.5 or newer. It adds a **U1 Farbwerk** tab and can:
 
-- send the currently selected OrcaSlicer printer profile to the web app (button or automatically on profile change via the app URL with `?orcaProfile=...`),
+- provide the currently selected OrcaSlicer printer profile to the web app in the background (local bridge endpoint `127.0.0.1:47311`; the open app polls it automatically without opening the website),
 - rewrite an existing 3MF so it references the currently selected printer profile and offer the result as a download.
 
-Installation: in OrcaSlicer open **File → Plugins** and install `orca-plugin/u1_farbwerk_profile.py` (or copy it into its own subfolder under `orca_plugins/`). In the plugin tab, set the app address (default `http://localhost:5173/`). Sending opens the app address; the web app picks up the profile name automatically and stores it in the browser.
+Installation: in OrcaSlicer open **File → Plugins** and install `orca-plugin/u1_farbwerk_profile.py` (or copy it into its own subfolder under `orca_plugins/`). The app address in the plugin tab (default `http://localhost:80/`) is only used for the **Website öffnen** button. For the background handoff, U1 Farbwerk must be open in the browser; the app picks up the profile name automatically and stores it in the browser.
 
 ### Mixing colours
 

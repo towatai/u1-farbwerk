@@ -217,6 +217,40 @@ export default function App() {
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
+  useEffect(() => {
+    // Optional bridge started by the OrcaSlicer plugin: profile updates from
+    // OrcaSlicer are picked up without opening the web page again.
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 1500);
+        const response = await fetch('http://127.0.0.1:47311/profile', {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        window.clearTimeout(timer);
+        if (!response.ok) return;
+        const data = (await response.json()) as { name?: unknown };
+        const name = typeof data.name === 'string' ? data.name.trim() : '';
+        if (cancelled || !name) return;
+        setPrinterProfileName((current) => {
+          if (current === name) return current;
+          rememberPrinterProfileName(name);
+          return name;
+        });
+      } catch {
+        // Plugin/bridge not running.
+      }
+    };
+    void poll();
+    const interval = window.setInterval(() => void poll(), 2000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, []);
+
   const closeSetup = useCallback(() => {
     markSetupDismissed();
     setSetupOpen(false);

@@ -864,6 +864,8 @@ function buildProjectConfig(
   virtuals: readonly VirtualFilament[],
 ): Record<string, unknown> {
   const config: Record<string, unknown> = { ...baseConfig };
+  // Always enable mixed-colour sublayers explicitly in exported projects.
+  config.enable_mixed_color_sublayer = '1';
   if (!virtuals.length) {
     config.filament_colour = heads.map((head) => head.color);
     config.filament_type = heads.map((head) => head.material);
@@ -936,8 +938,6 @@ function buildProjectConfig(
   if (Array.isArray(baseConfig.filament_self_index)) {
     config.filament_self_index = Array.from({ length: totalCount * 2 }, (_, index) => String(Math.floor(index / 2) + 1));
   }
-  // Finer alternating sublayers make mixed colours look less banded in the print.
-  config.enable_mixed_color_sublayer = '1';
   return config;
 }
 
@@ -1011,10 +1011,11 @@ export function buildU1Project(input: BuildInput): { output: Uint8Array; report:
   // A creator's "by object" sequence brings the source printer's toolhead clearance with it.
   // The U1 profile prints by layer; leaving the stale plate flag makes Orca reject tight plates.
   settingsXml = settingsXml.replace(/[ \t]*<metadata\s+key="print_sequence"\s+value="[^"]*"\s*\/>\r?\n?/g, '');
-  // Per-object support overrides from the source project would keep supports enabled
-  // even when the process profile (and the user) disables them in Orca.
+  // Per-object process overrides from the source project would keep settings
+  // (supports, seam position, ...) active and make Orca open the "Objects"
+  // process view instead of the global settings.
   settingsXml = settingsXml.replace(
-    /[ \t]*<metadata\s+key="(?:enable_support|support_type)"\s+value="[^"]*"\s*\/>\r?\n?/g,
+    /[ \t]*<metadata\s+key="(?:enable_support|support_type|seam_position)"\s+value="[^"]*"\s*\/>\r?\n?/g,
     '',
   );
   settingsXml = updatePlateThumbnails(settingsXml, keptOutputIds, hasOutputThumbnails ? outputThumbnails : undefined);

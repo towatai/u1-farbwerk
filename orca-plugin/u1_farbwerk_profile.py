@@ -5,22 +5,26 @@
 #
 # [tool.orcaslicer.plugin]
 # name = "U1 Farbwerk Profile"
-# description = "Uebernimmt das aktuell in OrcaSlicer gewaehlte Druckerprofil in U1 Farbwerk und kann bestehende 3MF-Dateien auf dieses Profil umschreiben."
+# description = "Uebernimmt das aktuell in OrcaSlicer gewaehlte Druckerprofil im Hintergrund in U1 Farbwerk und kann bestehende 3MF-Dateien auf dieses Profil umschreiben."
 # author = "towatai"
-# version = "1.0.0"
+# version = "1.1.0"
 # ///
 
 import base64
 import io
 import json
+import threading
 import urllib.parse
 import webbrowser
 import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import orca
 
 
-DEFAULT_APP_URL = "http://localhost:5173/"
+DEFAULT_APP_URL = "http://localhost:80/"
+BRIDGE_HOST = "127.0.0.1"
+BRIDGE_PORT = 47311
 
 
 def current_printer_profile_name() -> str:
@@ -78,6 +82,42 @@ def app_url_with_profile(app_url: str, profile_name: str) -> str:
     return urllib.parse.urlunsplit((parts.scheme or "http", parts.netloc, parts.path or "/", urllib.parse.urlencode(query), parts.fragment))
 
 
+class _ProfileBridgeHandler(BaseHTTPRequestHandler):
+    plugin = None
+
+    def log_message(self, format, *args):
+        pass
+
+    def _send_cors_headers(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "*")
+        self.send_header("Access-Control-Allow-Private-Network", "true")
+        self.send_header("Cache-Control", "no-store")
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self._send_cors_headers()
+        self.end_headers()
+
+    def do_GET(self):
+        path = urllib.parse.urlsplit(self.path).path
+        if path != "/profile":
+            self.send_response(404)
+            self._send_cors_headers()
+            self.end_headers()
+            return
+        plugin = type(self).plugin
+        name = getattr(plugin, "_profile_name", "") if plugin is not None else ""
+        payload = json.dumps({"name": name}).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(payload)))
+        self._send_cors_headers()
+        self.end_headers()
+        self.wfile.write(payload)
+
+
 PAGE_HTML = r"""<!doctype html>
 <html lang="de">
 <head>
@@ -92,9 +132,9 @@ PAGE_HTML = r"""<!doctype html>
   label { display: block; font-size: 12px; color: var(--orca-muted, #666); margin: 10px 0 4px; }
   input[type=text] { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--orca-border, #cfcac0); border-radius: 6px; background: var(--orca-bg, #fff); color: var(--orca-fg, #222); }
   input[type=file] { font-size: 12px; max-width: 100%; }
-  button { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--orca-accent, #b35b2a); background: var(--orca-accent, #b35b2a); color: var(--orca-accent-fg, #fff); cursor: pointer; font-weight: 600; margin-top: 10px; }
+  button { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--orca-accent, #b35b2a); background: var(--orca-accent, #b35b2a); color: var(--orca-accent-fg, #fff); cursor: pointer; font-weight: 600; margin-top: 10px; margin-right: 6px; }
+  button.secondary { background: transparent; color: var(--orca-fg, #222); border-color: var(--orca-border, #cfcac0); }
   button:disabled { opacity: 0.5; cursor: default; }
-  .row { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; }
   .status { font-size: 12px; margin-top: 8px; color: var(--orca-muted, #666); min-height: 16px; }
   a.download { display: inline-block; margin-top: 10px; font-weight: 650; color: var(--orca-accent, #b35b2a); }
 </style>
@@ -105,14 +145,12 @@ PAGE_HTML = r"""<!doctype html>
   <div class="box">
     <label>Aktuelles Druckerprofil in OrcaSlicer</label>
     <div id="profile" class="profile">wird gelesen ...</div>
-    <label for="appUrl">Adresse von U1 Farbwerk</label>
-    <input id="appUrl" type="text" spellcheck="false" value="http://localhost:5173/">
-    <div class="row">
-      <input id="autoSend" type="checkbox" checked>
-      <span>Bei Profilwechsel automatisch an U1 Farbwerk senden</span>
-    </div>
-    <button id="sendBtn" type="button">Profil an U1 Farbwerk senden</button>
+    <button id="sendBtn" type="button">Profil im Hintergrund senden</button>
     <div id="sendStatus" class="status"></div>
+    <p>Solange U1 Farbwerk im Browser geoeffnet ist, uebernimmt die App das Profil automatisch im Hintergrund. Die Website wird dabei nicht geoeffnet.</p>
+    <label for="appUrl">Adresse von U1 Farbwerk (nur fuer "Website oeffnen")</label>
+    <input id="appUrl" type="text" spellcheck="false" value="http://localhost:80/">
+    <button id="openBtn" class="secondary" type="button">Website oeffnen</button>
   </div>
 
   <div class="box">
@@ -126,8 +164,8 @@ PAGE_HTML = r"""<!doctype html>
 <script>
 const profileEl = document.getElementById('profile');
 const appUrlEl = document.getElementById('appUrl');
-const autoEl = document.getElementById('autoSend');
 const sendBtn = document.getElementById('sendBtn');
+const openBtn = document.getElementById('openBtn');
 const sendStatus = document.getElementById('sendStatus');
 const fileInput = document.getElementById('fileInput');
 const patchStatus = document.getElementById('patchStatus');
@@ -136,17 +174,22 @@ let currentProfile = '';
 let patchState = null;
 
 function sendSettings() {
-  orca.postMessage({ type: 'settings', appUrl: appUrlEl.value, autoSend: autoEl.checked });
+  orca.postMessage({ type: 'settings', appUrl: appUrlEl.value });
 }
 
 function sendProfile() {
   sendSettings();
-  orca.postMessage({ type: 'send', appUrl: appUrlEl.value, name: currentProfile });
+  orca.postMessage({ type: 'send', name: currentProfile });
+}
+
+function openWebsite() {
+  sendSettings();
+  orca.postMessage({ type: 'open', appUrl: appUrlEl.value });
 }
 
 sendBtn.addEventListener('click', sendProfile);
+openBtn.addEventListener('click', openWebsite);
 appUrlEl.addEventListener('change', sendSettings);
-autoEl.addEventListener('change', sendSettings);
 
 orca.onMessage((data) => {
   if (!data) return;
@@ -154,7 +197,8 @@ orca.onMessage((data) => {
     currentProfile = data.name || '';
     profileEl.textContent = currentProfile || 'Kein Druckerprofil erkannt';
     if (data.appUrl) appUrlEl.value = data.appUrl;
-    autoEl.checked = data.autoSend !== false;
+    if (data.bridgeError) sendStatus.textContent = 'Hintergrund-Uebergabe nicht aktiv: ' + data.bridgeError;
+    else if (data.bridgePort) sendStatus.textContent = 'Hintergrund-Uebergabe aktiv auf 127.0.0.1:' + data.bridgePort + '.';
   } else if (data.type === 'profile') {
     currentProfile = data.name || '';
     profileEl.textContent = currentProfile || 'Kein Druckerprofil erkannt';
@@ -167,12 +211,8 @@ orca.onMessage((data) => {
     patchState.chunks[data.index] = data.data;
     patchState.received++;
     if (patchState.received === data.total) {
-      let binary = '';
-      for (let i = 0; i < data.total; i++) {
-        const part = atob(patchState.chunks[i] || '');
-        patchState.parts.push(part);
-      }
-      const combined = patchState.parts.join('');
+      let combined = '';
+      for (let i = 0; i < data.total; i++) combined += atob(patchState.chunks[i] || '');
       const bytes = new Uint8Array(combined.length);
       for (let i = 0; i < combined.length; i++) bytes[i] = combined.charCodeAt(i);
       const blob = new Blob([bytes], { type: 'model/3mf' });
@@ -200,7 +240,7 @@ fileInput.addEventListener('change', async () => {
   const file = fileInput.files && fileInput.files[0];
   if (!file) return;
   sendSettings();
-  patchState = { id: Date.now().toString(36) + Math.random().toString(36).slice(2), chunks: {}, parts: [], received: 0 };
+  patchState = { id: Date.now().toString(36) + Math.random().toString(36).slice(2), chunks: {}, received: 0 };
   patchStatus.textContent = 'Datei wird gelesen ...';
   sendStatus.textContent = '';
   sendBtn.disabled = true;
@@ -240,44 +280,67 @@ class U1FarbwerkProfilePage(orca.pages.PagesPluginCapabilityBase):
         except Exception:
             saved = {}
         self._app_url = str(saved.get("appUrl") or DEFAULT_APP_URL)
-        self._auto_send = bool(saved.get("autoSend", True))
-        self._last_sent = getattr(self, "_last_sent", None)
         self._uploads = getattr(self, "_uploads", {})
+        self._profile_name = getattr(self, "_profile_name", "")
 
     def on_load(self):
         self._app_url = DEFAULT_APP_URL
-        self._auto_send = True
-        self._last_sent = None
         self._uploads = {}
+        self._profile_name = ""
+        self._server = None
+        self._bridge_error = ""
         self._load_settings()
+        self._refresh_profile()
+        self._start_bridge()
+
+    def on_unload(self):
+        server = getattr(self, "_server", None)
+        self._server = None
+        if server is not None:
+            try:
+                server.shutdown()
+                server.server_close()
+            except Exception:
+                pass
 
     def get_ui(self):
         return PAGE_HTML
 
-    def _save_settings(self, app_url: str, auto_send: bool):
-        self._app_url = app_url.strip() or DEFAULT_APP_URL
-        self._auto_send = bool(auto_send)
+    def _start_bridge(self):
+        if getattr(self, "_server", None) is not None:
+            return
         try:
-            self.save_config(json.dumps({"appUrl": self._app_url, "autoSend": self._auto_send}))
+            _ProfileBridgeHandler.plugin = self
+            server = ThreadingHTTPServer((BRIDGE_HOST, BRIDGE_PORT), _ProfileBridgeHandler)
+            server.daemon_threads = True
+            thread = threading.Thread(target=server.serve_forever, name="u1-farbwerk-profile-bridge", daemon=True)
+            thread.start()
+            self._server = server
+            self._bridge_error = ""
+        except Exception as exc:
+            self._server = None
+            self._bridge_error = str(exc)
+
+    def _refresh_profile(self):
+        name = current_printer_profile_name()
+        if name:
+            self._profile_name = name
+        return self._profile_name or ""
+
+    def _save_settings(self, app_url: str):
+        self._app_url = app_url.strip() or DEFAULT_APP_URL
+        try:
+            self.save_config(json.dumps({"appUrl": self._app_url}))
         except Exception:
             pass
 
-    def _send_profile(self, name: str, app_url: str = "", silent: bool = False):
-        target = (app_url or self._app_url or DEFAULT_APP_URL).strip()
-        if not name:
-            if not silent:
-                self.post_message({"type": "send-status", "message": "Kein Druckerprofil erkannt."})
+    def _send_profile(self, name: str = ""):
+        profile = (name or self._refresh_profile() or self._profile_name or "").strip()
+        if not profile:
+            self.post_message({"type": "send-status", "message": "Kein Druckerprofil erkannt."})
             return
-        marker = (target, name)
-        if silent and self._last_sent == marker:
-            return
-        self._last_sent = marker
-        try:
-            url = app_url_with_profile(target, name)
-            webbrowser.open(url)
-            self.post_message({"type": "send-status", "message": "Profil an U1 Farbwerk gesendet: " + name})
-        except Exception as exc:
-            self.post_message({"type": "send-status", "message": "Senden fehlgeschlagen: %s" % exc})
+        self._profile_name = profile
+        self.post_message({"type": "send-status", "message": "Profil im Hintergrund bereitgestellt: " + profile + ". U1 Farbwerk uebernimmt es automatisch, solange die Seite geoeffnet ist."})
 
     def on_message(self, data):
         try:
@@ -286,18 +349,26 @@ class U1FarbwerkProfilePage(orca.pages.PagesPluginCapabilityBase):
             kind = data.get("type")
             if kind == "ready":
                 self._load_settings()
+                self._refresh_profile()
+                self._start_bridge()
                 self.post_message({
                     "type": "state",
-                    "name": current_printer_profile_name(),
+                    "name": self._profile_name,
                     "appUrl": self._app_url,
-                    "autoSend": self._auto_send,
+                    "bridgePort": BRIDGE_PORT if getattr(self, "_server", None) is not None else 0,
+                    "bridgeError": getattr(self, "_bridge_error", ""),
                 })
             elif kind == "settings":
-                self._save_settings(str(data.get("appUrl") or DEFAULT_APP_URL), bool(data.get("autoSend", True)))
+                self._save_settings(str(data.get("appUrl") or DEFAULT_APP_URL))
             elif kind == "send":
-                app_url = str(data.get("appUrl") or self._app_url or DEFAULT_APP_URL)
-                profile = str(data.get("name") or current_printer_profile_name())
-                self._send_profile(profile, app_url)
+                self._send_profile(str(data.get("name") or ""))
+            elif kind == "open":
+                app_url = str(data.get("appUrl") or self._app_url or DEFAULT_APP_URL).strip()
+                self._save_settings(app_url)
+                try:
+                    webbrowser.open(app_url)
+                except Exception as exc:
+                    self.post_message({"type": "send-status", "message": "Oeffnen fehlgeschlagen: %s" % exc})
             elif kind == "patch-chunk":
                 self._receive_patch_chunk(data)
         except Exception as exc:
@@ -305,11 +376,16 @@ class U1FarbwerkProfilePage(orca.pages.PagesPluginCapabilityBase):
 
     def on_lifecycle_event(self, event, ctx):
         try:
-            if event == orca.LifecycleEvent.PresetSelected and getattr(ctx, "msg", "") == "printer":
-                name = current_printer_profile_name()
-                self.post_message({"type": "profile", "name": name})
-                if getattr(self, "_auto_send", True) and name:
-                    self._send_profile(name, getattr(self, "_app_url", DEFAULT_APP_URL), silent=True)
+            kinds = orca.LifecycleEvent
+            relevant = (kinds.PresetSelected, kinds.ProjectOpened, kinds.NewProject, kinds.ProjectClosed)
+            if event not in relevant:
+                return
+            if event == kinds.PresetSelected and getattr(ctx, "msg", "") != "printer":
+                return
+            name = self._refresh_profile()
+            self.post_message({"type": "profile", "name": name})
+            if event == kinds.PresetSelected and name:
+                self.post_message({"type": "send-status", "message": "Profil im Hintergrund bereitgestellt: " + name + ". U1 Farbwerk uebernimmt es automatisch, solange die Seite geoeffnet ist."})
         except Exception:
             pass
 
@@ -325,7 +401,7 @@ class U1FarbwerkProfilePage(orca.pages.PagesPluginCapabilityBase):
             return
         self._uploads.pop(upload_id, None)
         raw = base64.b64decode("".join(upload["chunks"][i] for i in range(total)))
-        profile = upload["profile"] or current_printer_profile_name()
+        profile = upload["profile"] or self._refresh_profile() or self._profile_name
         if not profile:
             self.post_message({"type": "patch-status", "message": "Kein Druckerprofil erkannt. Bitte in OrcaSlicer ein Druckerprofil waehlen."})
             return
