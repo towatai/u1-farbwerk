@@ -59,6 +59,10 @@ update v1.0.3                      # bestimmtes Release installieren
 4. **U1-Projekt erstellen** und die fertige `<name>_U1.3mf` herunterladen.
 5. Das Ergebnis in OrcaSlicer ab 2.5.5 öffnen, die Vorschau prüfen und slicen.
 
+### Benutzerdefiniertes Druckerprofil
+
+Standardmäßig ist die Option **Benutzerdefiniertes Druckerprofil in OrcaSlicer behalten** aktiv. Trage im Feld **Name des Druckerprofils in OrcaSlicer** den exakten Namen deines Profils ein, zum Beispiel `Snapmaker U1 (0.4 nozzle) Marco`. Beim Öffnen der 3MF verwendet OrcaSlicer dann dieses Profil, ohne die Modell- und Farbanpassungen zurückzusetzen. Bleibt das Feld leer, wird keine feste Profilreferenz eingebettet. Zum Verwenden des mitgelieferten Standardprofils die Option deaktivieren.
+
 ### Farben mischen
 
 Aus den geladenen Farben der vier Druckköpfe (vom U1 synchronisiert oder manuell eingetragen) erzeugt die App eine Auswahl an Mischfarben. Kombiniert werden nur Druckköpfe mit demselben Material:
@@ -179,6 +183,10 @@ update v1.0.3                      # install a specific release
 3. Check the colour and material for each toolhead. The cards show which source colours are assigned. Clicking a source chip applies its colour and material. Unused toolheads stay empty and do not need to be assigned; for three colours on the U1, that is the fourth head, for example.
 4. Click **U1-Projekt erstellen** (Create U1 project) and download the resulting `<name>_U1.3mf`.
 5. Open the result in OrcaSlicer 2.5.5 or newer, check the preview and slice.
+
+### Custom printer profile
+
+The option **Keep custom printer profile in OrcaSlicer** is enabled by default. Enter the exact name of your profile in the **Printer profile name in OrcaSlicer** field, for example `Snapmaker U1 (0.4 nozzle) Marco`. When opening the 3MF, OrcaSlicer then uses that profile without resetting the model and colour adjustments. If the field is empty, no fixed profile reference is embedded. Disable the option to use the bundled stock profile.
 
 ### Mixing colours
 

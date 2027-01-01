@@ -64,7 +64,25 @@ const EMPTY_HEADS: TargetHead[] = [
 
 const MAX_FILE_BYTES = 320 * 1024 * 1024;
 const PRINTER_STORAGE_KEY = 'u1-farbwerk-printer-address';
+const PRINTER_PROFILE_STORAGE_KEY = 'u1-farbwerk-orca-printer-profile';
 const SETUP_DISMISSED_KEY = 'u1-farbwerk-setup-dismissed';
+
+function readPrinterProfileName(): string {
+  try {
+    return localStorage.getItem(PRINTER_PROFILE_STORAGE_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function rememberPrinterProfileName(value: string) {
+  try {
+    if (value.trim()) localStorage.setItem(PRINTER_PROFILE_STORAGE_KEY, value);
+    else localStorage.removeItem(PRINTER_PROFILE_STORAGE_KEY);
+  } catch {
+    // Storage can be unavailable in private windows.
+  }
+}
 
 function readSetupDismissed(): boolean {
   try {
@@ -143,6 +161,8 @@ export default function App() {
   const [previewPlateId, setPreviewPlateId] = useState<number | null>(null);
   const [plateMode, setPlateMode] = useState<'all' | 'selected'>('all');
   const [selectedPlateIds, setSelectedPlateIds] = useState<number[]>([]);
+  const [preservePrinterProfile, setPreservePrinterProfile] = useState(true);
+  const [printerProfileName, setPrinterProfileName] = useState(readPrinterProfileName);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<AppError | null>(null);
   const [result, setResult] = useState<ResultState | null>(null);
@@ -523,6 +543,8 @@ export default function App() {
             material: entry.material,
             components: entry.components,
           })),
+          preservePrinterProfile,
+          printerProfileName: preservePrinterProfile ? printerProfileName.trim() : '',
           thumbnails,
           plateIds: plateFilterActive ? platesToConvert : undefined,
         },
@@ -1217,6 +1239,34 @@ export default function App() {
                 </div>
 
                 <div className="convert-area">
+                  <label className="keep-profile-option">
+                    <input
+                      type="checkbox"
+                      checked={preservePrinterProfile}
+                      onChange={(event) => {
+                        setPreservePrinterProfile(event.target.checked);
+                        invalidateResult();
+                      }}
+                    />
+                    <span>{t('mapping.keepPrinterProfile')}</span>
+                  </label>
+                  {preservePrinterProfile ? (
+                    <label className="profile-name-field">
+                      <span>{t('mapping.orcaPrinterProfileName')}</span>
+                      <input
+                        type="text"
+                        value={printerProfileName}
+                        spellCheck={false}
+                        autoComplete="off"
+                        placeholder={t('mapping.orcaPrinterProfilePlaceholder')}
+                        onChange={(event) => {
+                          setPrinterProfileName(event.target.value);
+                          rememberPrinterProfileName(event.target.value);
+                          invalidateResult();
+                        }}
+                      />
+                    </label>
+                  ) : null}
                   <button
                     type="button"
                     className="button button-primary button-wide button-large"

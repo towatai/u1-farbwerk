@@ -100,6 +100,10 @@ export interface ConversionOptions {
   heads: TargetHead[];
   /** Mixed filament palette referenced by mapping values >= 4. */
   mixedTargets?: MixedTarget[];
+  /** Keep a user-defined OrcaSlicer printer profile instead of the bundled stock profile. */
+  preservePrinterProfile?: boolean;
+  /** Exact OrcaSlicer printer profile name to embed (empty = remove reference). */
+  printerProfileName?: string;
   thumbnails?: Record<number, { light: Uint8Array; dark?: Uint8Array }>;
   /** Original plate ids to export. Omit or leave empty to export every plate. */
   plateIds?: number[];
@@ -1017,6 +1021,14 @@ export function buildU1Project(input: BuildInput): { output: Uint8Array; report:
 
   // Replace the project settings with a clean upstream OrcaSlicer U1 project.
   const config = buildProjectConfig(baseConfig, heads, virtuals);
+  if (options.preservePrinterProfile) {
+    // Reference the user's own OrcaSlicer printer profile instead of the
+    // stock Snapmaker U1 profile bundled in the base config. Without a name,
+    // drop the reference so Orca creates a project-local preset.
+    const profileName = options.printerProfileName?.trim();
+    if (profileName) config.printer_settings_id = profileName;
+    else delete config.printer_settings_id;
+  }
 
   // Source projects without model settings need a minimal set.
   if (!project.modelSettingsText.trim() || settingsXml === '<config></config>') {

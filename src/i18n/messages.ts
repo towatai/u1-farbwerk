@@ -118,6 +118,9 @@ const de = {
   'mapping.converting': 'U1-Projekt wird erstellt…',
   'mapping.headLimitButton': 'Mehr als vier Druckköpfe',
   'mapping.convertHint': 'Die Druckeinstellungen kommen aus OrcaSlicer 2.5.5. Die Vorschau vor dem Slicen prüfen.',
+  'mapping.keepPrinterProfile': 'Benutzerdefiniertes Druckerprofil in OrcaSlicer behalten',
+  'mapping.orcaPrinterProfileName': 'Name des Druckerprofils in OrcaSlicer',
+  'mapping.orcaPrinterProfilePlaceholder': 'z. B. Snapmaker U1 (0.4 nozzle) Marco',
   'mapping.noUsedColors':
     'Im Projekt wurde keine verwendete Quellfarbe erkannt. Alle Objekte verwenden die Farbe von T1.',
 
@@ -357,6 +360,9 @@ const en: Record<MessageKey, string> = {
   'mapping.converting': 'Creating U1 project…',
   'mapping.headLimitButton': 'More than four printheads',
   'mapping.convertHint': 'Print settings come from OrcaSlicer 2.5.5. Check the preview before slicing.',
+  'mapping.keepPrinterProfile': 'Keep custom printer profile in OrcaSlicer',
+  'mapping.orcaPrinterProfileName': 'Printer profile name in OrcaSlicer',
+  'mapping.orcaPrinterProfilePlaceholder': 'e.g. Snapmaker U1 (0.4 nozzle) Marco',
   'mapping.noUsedColors': 'No used source colour was detected in the project. All objects use the colour of T1.',
 
   'setup.cta': 'Set up U1',
