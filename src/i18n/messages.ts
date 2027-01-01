@@ -54,7 +54,7 @@ const de = {
   'landing.factTargetValue':
     'Snapmaker U1 mit 0,4-mm-Düsen und Profil 0,20 mm als Ausgangsbasis. Düse und Profil lassen sich im Slicer ändern.',
   'landing.factOutputLabel': 'Ausgabe',
-  'landing.factOutputValue': '3MF-Projekt für OrcaSlicer 2.5.5 oder neuer',
+  'landing.factOutputValue': '3MF-Projekt für OrcaSlicer ab 2.5.0 (getestet mit 2.5.5+)',
   'landing.factMergeLabel': 'Mehr als vier Farben',
   'landing.factMergeValue': 'Werden auf die vier Druckköpfe zusammengeführt',
   'landing.only3mfTitle': 'Nur 3MF-Projekte',
@@ -63,6 +63,7 @@ const de = {
   'landing.tooLargeDetail': 'Maximal {size} werden im Browser verarbeitet.',
 
   'app.brandHome': 'U1 Farbwerk, zur Startseite',
+  'app.testedOrca': 'Getestet mit OrcaSlicer 2.5.5 und neuer',
   'app.otherFile': 'Andere Datei',
   'app.dropAria': 'Neue 3MF hier ablegen oder klicken, um eine Datei auszuwählen',
   'app.dropTitle': 'Neue 3MF laden',
@@ -117,7 +118,8 @@ const de = {
   'mapping.convert': 'U1-Projekt erstellen',
   'mapping.converting': 'U1-Projekt wird erstellt…',
   'mapping.headLimitButton': 'Mehr als vier Druckköpfe',
-  'mapping.convertHint': 'Die Druckeinstellungen kommen aus OrcaSlicer 2.5.5. Die Vorschau vor dem Slicen prüfen.',
+  'mapping.convertHint':
+    'Die Druckeinstellungen basieren auf OrcaSlicer 2.5.5; kompatibel ab 2.5.0 (getestet mit 2.5.5+). Die Vorschau vor dem Slicen prüfen.',
   'mapping.keepPrinterProfile': 'Benutzerdefiniertes Druckerprofil in OrcaSlicer behalten',
   'mapping.orcaPrinterProfileName': 'Name des Druckerprofils in OrcaSlicer',
   'mapping.orcaPrinterProfilePlaceholder': 'z. B. Snapmaker U1 (0.4 nozzle) Custom',
@@ -222,8 +224,8 @@ const de = {
 
   'result.title': 'Fertig für OrcaSlicer',
   'result.body':
-    'Das Projekt liegt als U1-3MF bereit. Öffne es in OrcaSlicer 2.5.5 oder neuer und prüfe die Vorschau vor dem Slicen.',
-  'result.meta': '{size}, {plates}, OrcaSlicer 2.5.5+',
+    'Das Projekt liegt als U1-3MF bereit. Öffne es in OrcaSlicer ab 2.5.0 (getestet mit 2.5.5+) und prüfe die Vorschau vor dem Slicen.',
+  'result.meta': '{size}, {plates}, OrcaSlicer 2.5.0+',
   'result.used': 'verwendet',
   'result.unused': 'nicht verwendet',
   'result.mergedTitle': 'Zusammengeführte Quellfarben',
@@ -308,7 +310,7 @@ const en: Record<MessageKey, string> = {
   'landing.factTargetValue':
     'Snapmaker U1 with 0.4 mm nozzles and the 0.20 mm profile as a starting point. Nozzle and profile can be changed in the slicer.',
   'landing.factOutputLabel': 'Output',
-  'landing.factOutputValue': '3MF project for OrcaSlicer 2.5.5 or newer',
+  'landing.factOutputValue': '3MF project for OrcaSlicer 2.5.0+ (tested with 2.5.5+)',
   'landing.factMergeLabel': 'More than four colours',
   'landing.factMergeValue': 'Merged onto the four printheads',
   'landing.only3mfTitle': '3MF projects only',
@@ -317,6 +319,7 @@ const en: Record<MessageKey, string> = {
   'landing.tooLargeDetail': 'The browser processes files up to {size}.',
 
   'app.brandHome': 'U1 Farbwerk, go to home',
+  'app.testedOrca': 'Tested with OrcaSlicer 2.5.5 and newer',
   'app.otherFile': 'Other file',
   'app.dropAria': 'Drop another 3MF here or click to choose a file',
   'app.dropTitle': 'Load new 3MF',
@@ -369,7 +372,8 @@ const en: Record<MessageKey, string> = {
   'mapping.convert': 'Create U1 project',
   'mapping.converting': 'Creating U1 project…',
   'mapping.headLimitButton': 'More than four printheads',
-  'mapping.convertHint': 'Print settings come from OrcaSlicer 2.5.5. Check the preview before slicing.',
+  'mapping.convertHint':
+    'Print settings are based on OrcaSlicer 2.5.5; compatible with 2.5.0+ (tested with 2.5.5+). Check the preview before slicing.',
   'mapping.keepPrinterProfile': 'Keep custom printer profile in OrcaSlicer',
   'mapping.orcaPrinterProfileName': 'Printer profile name in OrcaSlicer',
   'mapping.orcaPrinterProfilePlaceholder': 'e.g. Snapmaker U1 (0.4 nozzle) Custom',
@@ -473,8 +477,8 @@ const en: Record<MessageKey, string> = {
 
   'result.title': 'Ready for OrcaSlicer',
   'result.body':
-    'The project is ready as a U1 3MF. Open it in OrcaSlicer 2.5.5 or newer and check the preview before slicing.',
-  'result.meta': '{size}, {plates}, OrcaSlicer 2.5.5+',
+    'The project is ready as a U1 3MF. Open it in OrcaSlicer 2.5.0+ (tested with 2.5.5+) and check the preview before slicing.',
+  'result.meta': '{size}, {plates}, OrcaSlicer 2.5.0+',
   'result.used': 'used',
   'result.unused': 'unused',
   'result.mergedTitle': 'Merged source colours',

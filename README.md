@@ -14,7 +14,7 @@
 
 ## Deutsch
 
-Browser-Konverter für MakerWorld- und Bambu-Studio-3MF-Projekte auf dem **Snapmaker U1**. Farben werden auf die vier Druckköpfe T1 bis T4 verteilt, das Ergebnis ist ein Projekt für den normalen **OrcaSlicer 2.5.5 oder neuer**.
+Browser-Konverter für MakerWorld- und Bambu-Studio-3MF-Projekte auf dem **Snapmaker U1**. Farben werden auf die vier Druckköpfe T1 bis T4 verteilt, das Ergebnis ist ein Projekt für den normalen **OrcaSlicer ab 2.5.0** (getestet mit **2.5.5 oder neuer**).
 
 Die Datei bleibt auf dem Rechner. Es gibt keinen Server, keinen Upload und keine Telemetrie.
 
@@ -57,7 +57,7 @@ update v1.0.3                      # bestimmtes Release installieren
    Nicht verwendete Quellslots sind standardmäßig keinem Druckkopf zugeordnet und erscheinen eingeklappt unter **Nicht verwendete Quellslots**. Wer sie doch einbeziehen will, kann sie dort mit **Einbeziehen** aktivieren.
 3. Farbe und Material je Druckkopf prüfen. Die Karten zeigen, welche Quellfarben zugeordnet sind. Ein Klick auf einen Quellchip übernimmt dessen Farbe und Material. Nicht belegte Druckköpfe bleiben leer und müssen nicht zugeordnet werden; das ist zum Beispiel bei drei Farben auf dem U1 der vierte Kopf.
 4. **U1-Projekt erstellen** und die fertige `<name>_U1.3mf` herunterladen.
-5. Das Ergebnis in OrcaSlicer ab 2.5.5 öffnen, die Vorschau prüfen und slicen.
+5. Das Ergebnis in OrcaSlicer ab 2.5.0 (getestet mit 2.5.5+) öffnen, die Vorschau prüfen und slicen.
 
 ### Benutzerdefiniertes Druckerprofil
 
@@ -65,7 +65,7 @@ Standardmäßig ist die Option **Benutzerdefiniertes Druckerprofil in OrcaSlicer
 
 ### OrcaSlicer-Plugin (Profil automatisch übernehmen)
 
-In `orca-plugin/u1_farbwerk_profile.py` liegt ein optionales Plugin für OrcaSlicer 2.5.5 oder neuer. Es fügt den Tab **U1 Farbwerk** hinzu und kann:
+In `orca-plugin/u1_farbwerk_profile.py` liegt ein optionales Plugin für OrcaSlicer ab 2.5.0 (getestet mit 2.5.5+). Es fügt den Tab **U1 Farbwerk** hinzu und kann:
 
 - das aktuell in OrcaSlicer gewählte Druckerprofil im Hintergrund an die Web-App übergeben (lokaler Bridge-Endpunkt `127.0.0.1:47311`; die geöffnete App fragt ihn automatisch ab, ohne dass sich die Website öffnet),
 - bestehende 3MF-Dateien nachträglich auf das aktuell gewählte Druckerprofil umschreiben und als Download bereitstellen.
@@ -80,7 +80,7 @@ In jeder Quellfarbe öffnet der **Mix**-Button einen Mischfarben-Picker. Aus den
 - freie Auswahl von 2–3 Druckköpfen,
 - **Color-Picker der erreichbaren Mischungen:** Gradientskala bei 2 Komponenten, Farbdreieck bei 3 Komponenten. Klicken oder Ziehen legt die Mischung fest.
 
-Die gewählte Mischfarbe wird beim Export als virtuelles Filament (Mixed Filament) in die 3MF geschrieben. OrcaSlicer 2.5.5 oder neuer druckt die Komponenten abwechselnd in dünnen Teilschichten; der Export aktiviert dafür **Mischfarben-Unterschicht** (`enable_mixed_color_sublayer`).
+Die gewählte Mischfarbe wird beim Export als virtuelles Filament (Mixed Filament) in die 3MF geschrieben. OrcaSlicer ab 2.5.0 (getestet mit 2.5.5+) druckt die Komponenten abwechselnd in dünnen Teilschichten; der Export aktiviert dafür **Mischfarben-Unterschicht** (`enable_mixed_color_sublayer`).
 
 Die im Tool angezeigte Mischfarbe ist eine subtraktive Näherung. In OrcaSlicer und im Druck erscheint die Mischung als feines Streifenmuster, besonders bei weit auseinanderliegenden Komponentenfarben. Für möglichst gleichmäßige Ergebnisse eignen sich ähnliche Farben und eine kleinere Schichthöhe. Die Auswahl gilt pro Quellfarbe; freies Malen neuer Farben direkt im Modell ist nicht enthalten.
 
@@ -149,7 +149,7 @@ Keine Verbindung zu Bambu Lab, MakerWorld, Snapmaker oder OrcaSlicer; die Namen 
 
 ## English
 
-Browser-based converter for MakerWorld and Bambu Studio 3MF projects on the **Snapmaker U1**. Colours are distributed across the four toolheads T1 to T4, and the result is a project for stock **OrcaSlicer 2.5.5 or newer**.
+Browser-based converter for MakerWorld and Bambu Studio 3MF projects on the **Snapmaker U1**. Colours are distributed across the four toolheads T1 to T4, and the result is a project for stock **OrcaSlicer 2.5.0+** (tested with **2.5.5 or newer**).
 
 The file stays on your computer. There is no server, no upload and no telemetry.
 
@@ -192,7 +192,7 @@ update v1.0.3                      # install a specific release
    Unused source slots are assigned to no toolhead by default and appear collapsed under **Nicht verwendete Quellslots** (unused source slots). To include them anyway, enable them there with **Einbeziehen** (include).
 3. Check the colour and material for each toolhead. The cards show which source colours are assigned. Clicking a source chip applies its colour and material. Unused toolheads stay empty and do not need to be assigned; for three colours on the U1, that is the fourth head, for example.
 4. Click **U1-Projekt erstellen** (Create U1 project) and download the resulting `<name>_U1.3mf`.
-5. Open the result in OrcaSlicer 2.5.5 or newer, check the preview and slice.
+5. Open the result in OrcaSlicer 2.5.0+ (tested with 2.5.5+), check the preview and slice.
 
 ### Custom printer profile
 
@@ -200,7 +200,7 @@ The option **Keep custom printer profile in OrcaSlicer** is enabled by default. 
 
 ### OrcaSlicer plugin (automatic profile sync)
 
-`orca-plugin/u1_farbwerk_profile.py` is an optional plugin for OrcaSlicer 2.5.5 or newer. It adds a **U1 Farbwerk** tab and can:
+`orca-plugin/u1_farbwerk_profile.py` is an optional plugin for OrcaSlicer 2.5.0+ (tested with 2.5.5+). It adds a **U1 Farbwerk** tab and can:
 
 - provide the currently selected OrcaSlicer printer profile to the web app in the background (local bridge endpoint `127.0.0.1:47311`; the open app polls it automatically without opening the website),
 - rewrite an existing 3MF so it references the currently selected printer profile and offer the result as a download.
@@ -215,7 +215,7 @@ In each source colour, the **Mix** button opens a mixed-colour picker. From the 
 - free selection of 2–3 printheads,
 - **colour picker of the achievable mixtures:** a gradient bar for 2 components and a colour triangle for 3 components. Clicking or dragging sets the mixture.
 
-The chosen mixed colour is written to the 3MF as a virtual filament (Mixed Filament). OrcaSlicer 2.5.5 or newer prints the components in alternating thin sublayers; the export enables **mixed colour sublayer** (`enable_mixed_color_sublayer`) for this.
+The chosen mixed colour is written to the 3MF as a virtual filament (Mixed Filament). OrcaSlicer 2.5.0+ (tested with 2.5.5+) prints the components in alternating thin sublayers; the export enables **mixed colour sublayer** (`enable_mixed_color_sublayer`) for this.
 
 The mixed colour shown in the tool is a subtractive approximation. In OrcaSlicer and in the print it appears as a fine stripe pattern, especially when the component colours differ strongly. For the most even result, use similar colours and a smaller layer height. The selection applies per source colour; freehand painting of new colours directly on the model is not included.
 

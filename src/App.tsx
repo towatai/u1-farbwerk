@@ -770,7 +770,9 @@ export default function App() {
                 </button>
               ))}
             </div>
-            <span className="target-badge">OrcaSlicer 2.5.5+</span>
+            <span className="target-badge" title={t('app.testedOrca')}>
+              OrcaSlicer 2.5.0+
+            </span>
           </div>
         </div>
       </header>

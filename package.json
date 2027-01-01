@@ -1,7 +1,7 @@
 {
   "name": "u1-farbwerk",
   "private": true,
-  "version": "1.5.0",
+  "version": "1.5.1",
   "type": "module",
   "description": "Konvertiert MakerWorld-/Bambu-3MF-Projekte für den Snapmaker U1 mit vier Druckköpfen. Läuft vollständig im Browser.",
   "scripts": {
