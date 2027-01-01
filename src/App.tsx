@@ -1223,10 +1223,18 @@ export default function App() {
       )}
 
       <footer className="app-footer">
-        <span>{t('footer.version', { version: appVersion })}</span>
-        <a href="https://github.com/towatai/u1-farbwerk" target="_blank" rel="noreferrer noopener">
-          {t('footer.source')}
-        </a>
+        <span>
+          © {new Date().getFullYear()}{' '}
+          <a href="https://github.com/towatai" target="_blank" rel="noreferrer noopener">
+            towatai
+          </a>
+        </span>
+        <span className="app-footer-meta">
+          <span>{t('footer.version', { version: appVersion })}</span>
+          <a href="https://github.com/towatai/u1-farbwerk" target="_blank" rel="noreferrer noopener">
+            {t('footer.source')}
+          </a>
+        </span>
       </footer>
 
       {busy === 'loading' && project ? (

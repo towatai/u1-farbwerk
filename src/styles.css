@@ -164,6 +164,13 @@ ul {
   font-size: var(--text-xs);
 }
 
+.app-footer-meta {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-md);
+}
+
 .app-footer a {
   color: var(--color-ink-2);
   font-weight: 600;
