@@ -1989,23 +1989,12 @@ ul {
 .mix-palette-grid {
   margin-top: var(--space-xs);
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-xs);
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  overflow-x: auto;
   padding: 3px 2px var(--space-xs);
-  scrollbar-width: thin;
-  cursor: grab;
-}
-
-.mix-palette-grid::-webkit-scrollbar {
-  height: 6px;
-}
-
-.mix-palette-grid::-webkit-scrollbar-thumb {
-  border-radius: 999px;
-  background-color: var(--color-rule-strong);
 }
 
 .mix-swatch {
