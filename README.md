@@ -81,15 +81,9 @@ Die direkte Abfrage funktioniert nur, wenn der Browser den Drucker im lokalen Ne
 - Das Ergebnis ersetzt keine Prüfung in OrcaSlicer. Vor dem Druck besonders auf Farbzuordnung, Material, Stützstrukturen und Bauraum achten.
 - Es werden nur übliche Projekt-3MFs von Bambu Studio, MakerWorld und OrcaSlicer unterstützt. Reine Geometrie-3MFs ohne Projekteinstellungen werden als ein Filament auf T1 vorbereitet.
 
-## Profile aktualisieren
+## Profile
 
-Die 256 Projektkonfigurationen unter `public/u1-configs/` werden aus den U1-Standardprofilen von OrcaSlicer 2.5.5 erzeugt, also für jede Kombination aus PLA, PETG, ABS und TPU auf den vier Druckköpfen. Zum Neuerzeugen wird eine lokale OrcaSlicer-Installation und der Profilordner aus dem OrcaSlicer-Quellbaum benötigt:
-
-```bash
-python scripts/generate_u1_configs.py --orca "C:/Program Files/OrcaSlicer/orca-slicer.exe" --profiles "C:/pfad/zu/OrcaSlicer/resources/profiles/Snapmaker"
-```
-
-Die Profile stammen aus dem Open-Source-Projekt OrcaSlicer und stehen unter AGPL-3.0. Der Anwendungscode in diesem Projekt steht unter MIT, siehe `LICENSE`.
+Die 256 Projektkonfigurationen unter `public/u1-configs/` sind fertig enthalten: die U1-Standardprofile aus OrcaSlicer 2.5.5 für jede Kombination aus PLA, PETG, ABS und TPU auf den vier Druckköpfen. Die Profile stammen aus dem Open-Source-Projekt OrcaSlicer und stehen unter AGPL-3.0. Der Anwendungscode in diesem Projekt steht unter MIT, siehe `LICENSE`.
 
 ## Betriebsarten
 
@@ -120,22 +114,6 @@ npm run build:extension
 Danach in Chrome, Edge oder Brave unter `chrome://extensions` den Entwicklermodus aktivieren, **Entpackte Erweiterung laden** wählen und den Ordner `chrome-extension/` auswählen. Ein Klick auf das Symbol öffnet U1 Farbwerk in einem Tab.
 
 Die Erweiterung fordert keine breiten Website-Berechtigungen bei der Installation. Beim ersten Verbinden mit dem U1 fragt sie gezielt die Netzwerkberechtigung für die eingetragene Druckeradresse ab. Damit funktioniert die Synchronisierung auch von einer `chrome-extension://`-Seite aus, ohne dass der U1 CORS-Zugriff für diese Herkunft erlauben muss. Die Konvertierung selbst bleibt vollständig lokal.
-
-## Tests
-
-```bash
-npm test
-```
-
-Die Tests prüfen unter anderem:
-
-- Dekodieren und Umschreiben von Bambu-Farbbäumen, auch mit mehreren Farben pro Fläche,
-- Einlesen von Filamenten, Platten, Objekten und aufgemalten Flächen,
-- Umschreiben von Objekt- und Teil-Extrudern,
-- Erzeugen eines Projekts mit vier Zielslots und Farben,
-- die Geometrievorschau mehrerer Platten.
-
-Zusätzlich wurde ein erzeugtes Projekt mit OrcaSlicer 2.5.5 per Kommandozeile geslict und die verwendeten Werkzeuge im G-Code geprüft.
 
 ## Technik
 
