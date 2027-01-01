@@ -97,13 +97,17 @@ Die App läuft danach auf `http://<host>:8080`. Der Container nutzt einen unpriv
 
 ### Proxmox LXC
 
-Auf dem Proxmox-Host im Repository (mit gebautem `dist/`) als root ausführen:
+Das Skript lädt die App direkt aus einem GitHub-Release. Es benötigt weder einen lokalen Checkout noch Node.js auf dem Proxmox-Host. Auf dem Proxmox-Host als root ausführen:
 
 ```bash
-bash deploy/proxmox/create-u1-farbwerk-lxc.sh --ctid 120 --hostname u1-farbwerk
+curl -fsSL https://raw.githubusercontent.com/towatai/u1-farbwerk/main/deploy/proxmox/create-u1-farbwerk-lxc.sh \
+  -o create-u1-farbwerk-lxc.sh
+bash create-u1-farbwerk-lxc.sh --ctid 120 --hostname u1-farbwerk
 ```
 
-Das Skript lädt bei Bedarf die aktuelle Debian-12-Vorlage, erstellt einen unprivilegierten LXC-Container, installiert nginx und kopiert die gebaute App hinein. Weitere Optionen: `--ip`, `--storage`, `--bridge`, `--cores`, `--memory`, `--disk`. Der Container ist anschließend unter seiner IP erreichbar.
+Das Skript lädt bei Bedarf die aktuelle Debian-12-Vorlage und das neueste Release-Archiv `u1-farbwerk-dist.tar.gz` inklusive SHA-256-Prüfung, erstellt einen unprivilegierten LXC-Container, installiert nginx und kopiert die App hinein. Mit `--release v1.0.0` lässt sich ein bestimmter Release auswählen, mit `--repo OWNER/NAME` ein Fork. Weitere Optionen: `--ip`, `--storage`, `--bridge`, `--cores`, `--memory`, `--disk`. Der Container ist anschließend unter seiner IP erreichbar.
+
+Neue Releases werden über einen Git-Tag wie `v1.0.1` ausgelöst. Die GitHub-Action baut die App, erstellt `u1-farbwerk-dist.tar.gz` samt `.sha256` und hängt beides an das Release an.
 
 ### Chrome-Erweiterung
 

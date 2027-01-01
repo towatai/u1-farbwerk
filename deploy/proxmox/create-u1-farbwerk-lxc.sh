@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Creates a small Debian 12 LXC container on Proxmox VE and serves the static
-# U1 Farbwerk build from nginx. Run this on the Proxmox host as root, after
-# building the app with `npm ci && npm run build` in the repository checkout.
+# U1 Farbwerk build from nginx. The app files are downloaded from the latest
+# (or a selected) GitHub release; no local checkout or Node.js is needed on
+# the Proxmox host.
 set -euo pipefail
 
 CTID="${CTID:-120}"
@@ -13,6 +14,8 @@ STORAGE="${STORAGE:-local-lvm}"
 BRIDGE="${BRIDGE:-vmbr0}"
 NET_IP="${NET_IP:-ip=dhcp}"
 TEMPLATE_STORE="${TEMPLATE_STORE:-local}"
+GITHUB_REPO="${GITHUB_REPO:-towatai/u1-farbwerk}"
+RELEASE="${RELEASE:-latest}"
 
 usage() {
   cat <<EOF
@@ -28,9 +31,12 @@ Options (or matching environment variables):
   --memory MB           RAM in MiB (default: 256)
   --disk GB             Disk size in GiB (default: 2)
   --template-store S    Proxmox storage for the OS template (default: local)
+  --release TAG         GitHub release tag, e.g. v1.0.0 (default: latest)
+  --repo OWNER/NAME     GitHub repository (default: towatai/u1-farbwerk)
   -h, --help            Show this help
 
-The repository must already contain dist/index.html. Run `npm ci && npm run build` first.
+The app archive is downloaded from:
+  https://github.com/OWNER/NAME/releases/...
 EOF
 }
 
@@ -45,6 +51,8 @@ while [[ $# -gt 0 ]]; do
     --memory) MEMORY="$2"; shift 2 ;;
     --disk) DISK_GB="$2"; shift 2 ;;
     --template-store) TEMPLATE_STORE="$2"; shift 2 ;;
+    --release) RELEASE="$2"; shift 2 ;;
+    --repo) GITHUB_REPO="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage; exit 1 ;;
   esac
@@ -55,21 +63,12 @@ if [[ "$(id -u)" -ne 0 ]]; then
   exit 1
 fi
 
-for command in pct pveam tar; do
+for command in pct pveam tar curl sha256sum; do
   if ! command -v "$command" >/dev/null 2>&1; then
     echo "Required command not found: $command. Run this script on Proxmox VE." >&2
     exit 1
   fi
 done
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-DIST_DIR="$REPO_ROOT/dist"
-
-if [[ ! -f "$DIST_DIR/index.html" ]]; then
-  echo "dist/index.html not found. Build the app first: npm ci && npm run build" >&2
-  exit 1
-fi
 
 if pct status "$CTID" >/dev/null 2>&1; then
   echo "Container $CTID already exists. Choose another --ctid." >&2
@@ -88,6 +87,24 @@ if [[ ! -f "$ARCHIVE_PATH" ]]; then
   echo "Downloading $TEMPLATE..."
   pveam download "$TEMPLATE_STORE" "$TEMPLATE"
 fi
+
+TMP_DIR="$(mktemp -d)"
+trap 'rm -rf "$TMP_DIR"' EXIT
+ASSET="u1-farbwerk-dist.tar.gz"
+
+if [[ "$RELEASE" == "latest" ]]; then
+  RELEASE_URL="https://github.com/$GITHUB_REPO/releases/latest/download"
+else
+  RELEASE_URL="https://github.com/$GITHUB_REPO/releases/download/$RELEASE"
+fi
+
+echo "Downloading U1 Farbwerk ($RELEASE) from GitHub..."
+curl -fsSL "$RELEASE_URL/$ASSET" -o "$TMP_DIR/$ASSET"
+curl -fsSL "$RELEASE_URL/$ASSET.sha256" -o "$TMP_DIR/$ASSET.sha256"
+(
+  cd "$TMP_DIR"
+  sha256sum -c "$ASSET.sha256"
+)
 
 echo "Creating container $CTID ($HOSTNAME)..."
 pct create "$CTID" "$TEMPLATE_STORE:vztmpl/$TEMPLATE" \
@@ -114,13 +131,12 @@ echo "Installing nginx..."
 pct exec "$CTID" -- env DEBIAN_FRONTEND=noninteractive bash -lc \
   'apt-get update -qq && apt-get install -y -qq nginx-light ca-certificates >/dev/null'
 
-echo "Copying the built app..."
+echo "Copying the app..."
 pct exec "$CTID" -- mkdir -p /var/www/u1-farbwerk
-tar -C "$DIST_DIR" -cf - . | pct exec "$CTID" -- tar -C /var/www/u1-farbwerk -xf -
+tar -xOzf "$TMP_DIR/$ASSET" | pct exec "$CTID" -- tar -C /var/www/u1-farbwerk -xf -
 
 echo "Writing nginx configuration..."
-TMP_CONF="$(mktemp)"
-trap 'rm -f "$TMP_CONF"' EXIT
+TMP_CONF="$TMP_DIR/nginx-default.conf"
 cat > "$TMP_CONF" <<'NGINX'
 server {
     listen 80 default_server;
@@ -174,11 +190,11 @@ pct exec "$CTID" -- systemctl reload nginx || pct exec "$CTID" -- systemctl rest
 
 IP_ADDRESS="$(pct exec "$CTID" -- hostname -I 2>/dev/null | awk '{print $1}')"
 echo
-echo "U1 Farbwerk is running in container $CTID."
+echo "U1 Farbwerk $RELEASE is running in container $CTID."
 if [[ -n "$IP_ADDRESS" ]]; then
   echo "Open: http://$IP_ADDRESS/"
   echo "For direct U1 sync (CORS on the stock U1), use a hostname ending in .lan/.local or localhost."
 else
   echo "Open the container's IP address in your browser (DHCP may still be assigning it)."
 fi
-echo "Update later by pushing a new dist/ into /var/www/u1-farbwerk inside the container."
+echo "Update later by recreating the container with a newer release, or push a new dist/ into /var/www/u1-farbwerk."

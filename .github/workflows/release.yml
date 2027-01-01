@@ -1,0 +1,56 @@
+name: Build and release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, for example v1.0.0'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build app
+        run: npm run build
+
+      - name: Package static build
+        run: |
+          mkdir -p release
+          tar -C dist -czf release/u1-farbwerk-dist.tar.gz .
+          cd release
+          sha256sum u1-farbwerk-dist.tar.gz > u1-farbwerk-dist.tar.gz.sha256
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release/u1-farbwerk-dist.tar.gz release/u1-farbwerk-dist.tar.gz.sha256 --clobber
+          else
+            gh release create "$TAG" release/u1-farbwerk-dist.tar.gz release/u1-farbwerk-dist.tar.gz.sha256 --title "U1 Farbwerk $TAG" --generate-notes
+          fi
