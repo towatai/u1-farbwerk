@@ -134,8 +134,6 @@ const de = {
   'sync.refresh': 'Aktualisieren',
   'sync.disconnect': 'Trennen',
   'sync.dismiss': 'Ohne Synchronisierung fortfahren',
-  'extension.permissionDenied':
-    'Die Browser-Erweiterung benötigt die Netzwerkberechtigung für diese Druckeradresse. Klicke erneut auf „Vom U1 laden“ oder „Verbinden“ und erlaube den Zugriff.',
   'sync.errorTitle': 'U1 nicht synchronisiert',
   'sync.genericError': 'Der Drucker konnte nicht gelesen werden. Prüfe Adresse und Netzwerk und versuche es erneut.',
   'sync.rememberedTitle': 'Gespeicherter U1',
@@ -360,8 +358,6 @@ const en: Record<MessageKey, string> = {
   'sync.refresh': 'Refresh',
   'sync.disconnect': 'Disconnect',
   'sync.dismiss': 'Continue without syncing',
-  'extension.permissionDenied':
-    'The browser extension needs network permission for this printer address. Click “Load from U1” or “Connect” again and allow access.',
   'sync.errorTitle': 'U1 not synced',
   'sync.genericError': 'The printer could not be read. Check the address and network and try again.',
   'sync.rememberedTitle': 'Saved U1',

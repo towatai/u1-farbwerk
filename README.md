@@ -53,7 +53,7 @@ curl -fsSL https://raw.githubusercontent.com/towatai/u1-farbwerk/main/deploy/pro
 bash create-u1-farbwerk-lxc.sh --ctid 120 --hostname u1-farbwerk
 ```
 
-Direct printer sync from a normal browser tab works best via `localhost` or a `.lan`/`.local` hostname because of the U1's CORS policy. The optional Chrome extension (`npm run build:extension`) requests network permission for the printer address and works around that browser restriction.
+Direct printer sync from a browser tab works best via `localhost` or a `.lan`/`.local` hostname because of the U1's CORS policy.
 
 ## Starten
 
@@ -135,16 +135,6 @@ Die direkte Abfrage funktioniert nur, wenn der Browser den Drucker im lokalen Ne
 ## Profile
 
 Die 256 Projektkonfigurationen unter `public/u1-configs/` sind fertig enthalten: die U1-Standardprofile aus OrcaSlicer 2.5.5 für jede Kombination aus PLA, PETG, ABS und TPU auf den vier Druckköpfen. Die Profile stammen aus dem Open-Source-Projekt OrcaSlicer und stehen unter AGPL-3.0. Der Anwendungscode in diesem Projekt steht unter MIT, siehe `LICENSE`.
-
-## Chrome-Erweiterung
-
-```bash
-npm run build:extension
-```
-
-Danach in Chrome, Edge oder Brave unter `chrome://extensions` den Entwicklermodus aktivieren, **Entpackte Erweiterung laden** wählen und den Ordner `chrome-extension/` auswählen. Ein Klick auf das Symbol öffnet U1 Farbwerk in einem Tab.
-
-Die Erweiterung fordert keine breiten Website-Berechtigungen bei der Installation. Beim ersten Verbinden mit dem U1 fragt sie gezielt die Netzwerkberechtigung für die eingetragene Druckeradresse ab. Damit funktioniert die Synchronisierung auch von einer `chrome-extension://`-Seite aus, ohne dass der U1 CORS-Zugriff für diese Herkunft erlauben muss. Die Konvertierung selbst bleibt vollständig lokal.
 
 ## Technik
 

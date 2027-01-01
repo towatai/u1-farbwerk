@@ -1,6 +1,5 @@
 node_modules/
 dist/
-chrome-extension/
 *.log
 *.tsbuildinfo
 vite.config.js

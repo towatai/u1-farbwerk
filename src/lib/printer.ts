@@ -101,38 +101,6 @@ export interface ParsedAddress {
   explicitScheme: boolean;
 }
 
-interface ChromePermissionApi {
-  contains: (permissions: { origins: string[] }) => Promise<boolean>;
-  request: (permissions: { origins: string[] }) => Promise<boolean>;
-}
-
-/**
- * Inside the Chrome extension the printer origin needs an optional host
- * permission before the browser lets the page read Moonraker's response.
- * In a normal browser tab this is a no-op and CORS applies as usual.
- */
-export async function ensurePrinterPermission(address: string, locale: Locale = 'de'): Promise<void> {
-  const permissions = (globalThis as { chrome?: { permissions?: ChromePermissionApi } }).chrome?.permissions;
-  if (!permissions || typeof permissions.request !== 'function' || typeof permissions.contains !== 'function') return;
-
-  let pattern: string;
-  try {
-    const parsed = normalizePrinterAddress(address, locale);
-    pattern = `${new URL(parsed.baseUrl).origin}/*`;
-  } catch {
-    // Invalid addresses are reported by fetchPrinterSlots with a precise message.
-    return;
-  }
-
-  try {
-    if (await permissions.contains({ origins: [pattern] })) return;
-    const granted = await permissions.request({ origins: [pattern] });
-    if (!granted) throw new Error('denied');
-  } catch {
-    throw new PrinterSyncError('network', translator(locale)('extension.permissionDenied'));
-  }
-}
-
 export function normalizePrinterAddress(input: string, locale: Locale = 'de'): ParsedAddress {
   const t = translator(locale);
   let value = input.trim();

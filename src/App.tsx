@@ -24,7 +24,6 @@ import type { Translate } from './i18n/messages';
 import type { TargetMaterial } from './lib/colors';
 import { applyPrinterToMapping } from './lib/mapping';
 import {
-  ensurePrinterPermission,
   fetchPrinterSlots,
   PrinterSyncError,
   summarizePrinterSlots,
@@ -399,7 +398,6 @@ export default function App() {
     setSyncBusy(true);
     setSyncError(null);
     try {
-      await ensurePrinterPermission(targetAddress, locale);
       const snapshot = await fetchPrinterSlots(targetAddress, syncKey, fetch, timeoutMs, locale);
       setSyncAddress(snapshot.baseUrl);
       rememberAddress(snapshot.baseUrl);
