@@ -133,7 +133,7 @@ pct exec "$CTID" -- env DEBIAN_FRONTEND=noninteractive bash -lc \
 
 echo "Copying the app..."
 pct exec "$CTID" -- mkdir -p /var/www/u1-farbwerk
-tar -xOzf "$TMP_DIR/$ASSET" | pct exec "$CTID" -- tar -C /var/www/u1-farbwerk -xf -
+pct exec "$CTID" -- tar -C /var/www/u1-farbwerk -xzf - < "$TMP_DIR/$ASSET"
 
 echo "Writing nginx configuration..."
 TMP_CONF="$TMP_DIR/nginx-default.conf"
