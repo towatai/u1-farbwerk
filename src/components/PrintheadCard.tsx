@@ -58,13 +58,18 @@ export function PrintheadCard({
       </div>
 
       <div className="head-color-row">
-        <label className="head-swatch" style={{ backgroundColor: head.color }}>
+        <label
+          className={`head-swatch${printerLoaded || printerEmpty ? ' is-readonly' : ''}`}
+          style={{ backgroundColor: head.color }}
+        >
           <span className="sr-only">{t('head.chooseColor', { index: index + 1 })}</span>
           <input
             type="color"
             value={head.color}
+            disabled={printerLoaded || printerEmpty}
             onChange={(event) => onColorChange(event.target.value.toUpperCase())}
             aria-label={t('head.colorFor', { index: index + 1 })}
+            title={printerLoaded ? t('head.printerColorFixed') : printerEmpty ? t('head.printerEmpty') : undefined}
           />
         </label>
         <div className="head-color-meta">

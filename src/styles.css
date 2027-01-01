@@ -1710,6 +1710,15 @@ ul {
   cursor: pointer;
 }
 
+.head-swatch.is-readonly {
+  cursor: default;
+}
+
+.head-swatch.is-readonly input[type='color'] {
+  cursor: default;
+  pointer-events: none;
+}
+
 .head-swatch:focus-within {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
@@ -1944,6 +1953,74 @@ ul {
 .target-button:disabled:hover {
   background-color: transparent;
   color: var(--color-ink-2);
+}
+
+.target-mix-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3xs);
+}
+
+.mix-palette {
+  flex-basis: 100%;
+  padding: var(--space-sm);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-paper-2);
+}
+
+.mix-palette-title {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--color-ink);
+}
+
+.mix-palette-hint,
+.mix-palette-empty {
+  margin-top: var(--space-3xs);
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+}
+
+.mix-palette-grid {
+  margin-top: var(--space-xs);
+  display: flex;
+  gap: var(--space-xs);
+  overflow-x: auto;
+  padding: 3px 2px var(--space-xs);
+  scrollbar-width: thin;
+  cursor: grab;
+}
+
+.mix-palette-grid::-webkit-scrollbar {
+  height: 6px;
+}
+
+.mix-palette-grid::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background-color: var(--color-rule-strong);
+}
+
+.mix-swatch {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 8px;
+  cursor: pointer;
+  transition:
+    transform var(--dur-micro) var(--ease-out),
+    box-shadow var(--dur-micro) var(--ease-out);
+}
+
+.mix-swatch:hover {
+  transform: scale(1.08);
+}
+
+.mix-swatch.is-active {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
 }
 
 .source-remove {
@@ -2308,6 +2385,27 @@ ul {
   margin-top: 1px;
   font-size: var(--text-xs);
   color: var(--color-muted);
+}
+
+.result-mixed {
+  margin-top: var(--space-lg);
+}
+
+.result-mixed-list {
+  margin-top: var(--space-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.result-mixed .result-head {
+  border-left: 0;
+  padding: var(--space-xs) 0;
+  border-bottom: 1px solid var(--color-rule);
+}
+
+.result-mixed .result-head:last-child {
+  border-bottom: 0;
 }
 
 .result-note,

@@ -87,9 +87,19 @@ export interface TargetHead {
   material: TargetMaterial;
 }
 
+export interface MixedTarget {
+  color: string;
+  material: TargetMaterial;
+  /** 0-based physical head indices with their sublayer ratios. */
+  components: { head: number; ratio: number }[];
+}
+
 export interface ConversionOptions {
-  mapping: number[]; // source index -> target head (0..3)
+  /** Source index -> target: 0..3 physical heads, 4+ index into mixedTargets, -1 unassigned. */
+  mapping: number[];
   heads: TargetHead[];
+  /** Mixed filament palette referenced by mapping values >= 4. */
+  mixedTargets?: MixedTarget[];
   thumbnails?: Record<number, { light: Uint8Array; dark?: Uint8Array }>;
   /** Original plate ids to export. Omit or leave empty to export every plate. */
   plateIds?: number[];
@@ -100,6 +110,12 @@ export interface ConversionReport {
   size: number;
   usedHeads: number[];
   mergedSources: { head: number; sourceIds: number[] }[];
+  mixedFilaments: {
+    color: string;
+    material: TargetMaterial;
+    components: { head: number; ratio: number }[];
+    sourceIds: number[];
+  }[];
   warnings: string[];
   plateIds: number[];
   invalidPaintCount: number;
@@ -461,11 +477,11 @@ export function defaultMapping(filaments: readonly SourceFilament[]): { mapping:
   }
 }
 
-/** Keeps 0..3 as heads and -1 for source slots that are not part of the project. */
-export function normalizeMappingForFilaments(mapping: readonly number[], count: number): number[] {
+/** Keeps 0..maxTarget as targets and -1 for source slots that are not part of the project. */
+export function normalizeMappingForFilaments(mapping: readonly number[], count: number, maxTarget = 3): number[] {
   return Array.from({ length: count }, (_, i) => {
     const value = mapping[i];
-    return Number.isInteger(value) && value >= 0 && value < 4 ? value : UNASSIGNED;
+    return Number.isInteger(value) && value >= 0 && value <= maxTarget ? value : UNASSIGNED;
   });
 }
 
@@ -745,19 +761,214 @@ export interface BuildInput {
   plateShifts?: ReadonlyMap<number, [number, number]>;
 }
 
+/** Arrays in the stock profile whose four entries belong to extruders, not filaments. */
+const EXTRUDER_ONLY_ARRAYS = new Set([
+  'default_nozzle_volume_type',
+  'extruder_colour',
+  'extruder_offset',
+  'extruder_printable_height',
+  'extruder_type',
+  'extruder_variant_list',
+  'flush_multiplier',
+  'max_layer_height',
+  'min_layer_height',
+  'nozzle_diameter',
+  'nozzle_volume_type',
+  'printable_area',
+]);
+
+/**
+ * Process arrays that OrcaSlicer stores per filament (two entries per filament
+ * for the two nozzle flow variants), even though their names do not start with
+ * "filament_". Matches the layout of a mixed-filament project saved by Orca.
+ */
+const PER_FILAMENT_PROCESS_ARRAYS = new Set([
+  'activate_air_filtration',
+  'activate_air_filtration_during_print',
+  'activate_air_filtration_on_completion',
+  'adaptive_pressure_advance',
+  'adaptive_pressure_advance_bridges',
+  'adaptive_pressure_advance_model',
+  'adaptive_pressure_advance_overhangs',
+  'additional_cooling_fan_speed',
+  'additional_fan_full_speed_layer',
+  'chamber_minimal_temperature',
+  'chamber_temperature',
+  'close_additional_fan_first_x_layers',
+  'close_fan_the_first_x_layers',
+  'complete_print_exhaust_fan_speed',
+  'cool_plate_temp',
+  'cool_plate_temp_initial_layer',
+  'default_filament_colour',
+  'dont_slow_down_outer_wall',
+  'during_print_exhaust_fan_speed',
+  'enable_overhang_bridge_fan',
+  'enable_pressure_advance',
+  'eng_plate_temp',
+  'eng_plate_temp_initial_layer',
+  'fan_cooling_layer_time',
+  'fan_max_speed',
+  'fan_min_speed',
+  'first_x_layer_fan_speed',
+  'flush_volumes_vector',
+  'full_fan_speed_layer',
+  'hot_plate_temp',
+  'hot_plate_temp_initial_layer',
+  'idle_temperature',
+  'initial_layer_fan_speed',
+  'internal_bridge_fan_speed',
+  'ironing_fan_speed',
+  'long_retractions_when_ec',
+  'nozzle_temperature',
+  'nozzle_temperature_initial_layer',
+  'nozzle_temperature_range_high',
+  'nozzle_temperature_range_low',
+  'overhang_fan_speed',
+  'overhang_fan_threshold',
+  'pellet_flow_coefficient',
+  'pressure_advance',
+  'reduce_fan_stop_start_freq',
+  'required_nozzle_HRC',
+  'retraction_distances_when_ec',
+  'slow_down_for_layer_cooling',
+  'slow_down_layer_time',
+  'slow_down_min_speed',
+  'supertack_plate_temp',
+  'supertack_plate_temp_initial_layer',
+  'support_material_interface_fan_speed',
+  'temperature_vitrification',
+  'textured_cool_plate_temp',
+  'textured_cool_plate_temp_initial_layer',
+  'textured_plate_temp',
+  'textured_plate_temp_initial_layer',
+  'volumetric_speed_coefficients',
+]);
+
+interface VirtualFilament {
+  paletteIndex: number;
+  filamentNumber: number;
+  target: MixedTarget;
+}
+
+function isStringArray(value: unknown): value is unknown[] {
+  return Array.isArray(value);
+}
+
+function buildProjectConfig(
+  baseConfig: Record<string, unknown>,
+  heads: readonly TargetHead[],
+  virtuals: readonly VirtualFilament[],
+): Record<string, unknown> {
+  const config: Record<string, unknown> = { ...baseConfig };
+  if (!virtuals.length) {
+    config.filament_colour = heads.map((head) => head.color);
+    config.filament_type = heads.map((head) => head.material);
+    return config;
+  }
+
+  const totalCount = 4 + virtuals.length;
+  for (const [key, value] of Object.entries(baseConfig)) {
+    if (!isStringArray(value)) continue;
+    if (key === 'filament_map' || key === 'filament_nozzle_map' || key === 'filament_volume_map') {
+      if (value.length === 1) {
+        if (key === 'filament_nozzle_map') {
+          config[key] = [value[0] ?? '1', ...new Array(totalCount - 1).fill('0')];
+        } else {
+          config[key] = new Array(totalCount).fill(value[0] ?? (key === 'filament_volume_map' ? '0' : '1'));
+        }
+      }
+      continue;
+    }
+
+    if (value.length === 4) {
+      if (EXTRUDER_ONLY_ARRAYS.has(key)) continue;
+      const next = [...value];
+      for (const virtual of virtuals) {
+        const head = Math.max(0, Math.min(3, virtual.target.components[0]?.head ?? 0));
+        next.push(value[head]);
+      }
+      config[key] = next;
+      continue;
+    }
+
+    if (value.length === 6) {
+      // Profile bookkeeping arrays store one entry per filament plus two
+      // trailing entries. With 4 filaments they have length 6; adding N
+      // virtual filaments therefore requires N more entries.
+      const next = [...value];
+      for (const _virtual of virtuals) next.push(value[value.length - 1] ?? '');
+      config[key] = next;
+      continue;
+    }
+
+    if (value.length === 8 && (key.startsWith('filament_') || PER_FILAMENT_PROCESS_ARRAYS.has(key))) {
+      const next = [...value];
+      for (const virtual of virtuals) {
+        const head = Math.max(0, Math.min(3, virtual.target.components[0]?.head ?? 0));
+        next.push(value[head * 2], value[head * 2 + 1]);
+      }
+      config[key] = next;
+    }
+  }
+
+  config.filament_colour = [
+    ...heads.map((head) => normalizeHex(head.color) ?? FALLBACK_COLOR),
+    ...virtuals.map((virtual) => normalizeHex(virtual.target.color) ?? FALLBACK_COLOR),
+  ];
+  config.filament_type = [...heads.map((head) => head.material), ...virtuals.map((virtual) => virtual.target.material)];
+  config.filament_is_mixed = Array.from({ length: totalCount }, (_, index) => (index >= 4 ? '1' : '0'));
+  config.filament_mixed_components = Array.from({ length: totalCount }, (_, index) => {
+    if (index < 4) return '';
+    const target = virtuals[index - 4]?.target;
+    return target ? target.components.map((component) => component.head + 1).join(',') : '';
+  });
+  config.filament_mixed_sublayer_ratios = Array.from({ length: totalCount }, (_, index) => {
+    if (index < 4) return '';
+    const target = virtuals[index - 4]?.target;
+    return target ? target.components.map((component) => component.ratio.toFixed(4)).join(',') : '';
+  });
+  // OrcaSlicer identifies every filament/variant slot by this 1-based index;
+  // duplicate entries left over from copying a component crash project loading.
+  if (Array.isArray(baseConfig.filament_self_index)) {
+    config.filament_self_index = Array.from({ length: totalCount * 2 }, (_, index) => String(Math.floor(index / 2) + 1));
+  }
+  // Finer alternating sublayers make mixed colours look less banded in the print.
+  config.enable_mixed_color_sublayer = '1';
+  return config;
+}
+
 export function buildU1Project(input: BuildInput): { output: Uint8Array; report: ConversionReport } {
   const { project, options, baseConfig } = input;
   const locale = input.locale ?? 'de';
   const t = translator(locale);
-  const mapping = normalizeMappingForFilaments(options.mapping, project.filaments.length);
-  // 0 tells the remappers to leave that source reference untouched (an inactive slot).
-  const mapping1 = mapping.map((target) => (target >= 0 ? target + 1 : 0));
+  const mixedTargets = options.mixedTargets ?? [];
+  const mapping = normalizeMappingForFilaments(options.mapping, project.filaments.length, 3 + mixedTargets.length);
   const heads = [0, 1, 2, 3].map((i) => {
     const head = options.heads[i];
     return {
       color: normalizeHex(head?.color) ?? FALLBACK_COLOR,
       material: head?.material ?? 'PLA',
-    };
+    } as TargetHead;
+  });
+
+  // Every mixed palette slot actually referenced by a source colour becomes a
+  // virtual filament after the four physical heads, in a stable order.
+  const usedMixedIndices = Array.from(new Set(mapping.filter((target) => target >= 4))).sort((a, b) => a - b);
+  const virtuals: VirtualFilament[] = usedMixedIndices
+    // Mapping values >= 4 are palette indices with the four physical heads
+    // added as an offset (target = 4 + palette index).
+    .filter((target) => mixedTargets[target - 4])
+    .map((target, offset) => ({
+      paletteIndex: target,
+      filamentNumber: 5 + offset,
+      target: mixedTargets[target - 4],
+    }));
+  const virtualByPalette = new Map<number, number>(virtuals.map((virtual) => [virtual.paletteIndex, virtual.filamentNumber]));
+  // 0 tells the remappers to leave that source reference untouched (an inactive slot).
+  const mapping1 = mapping.map((target) => {
+    if (target < 0) return 0;
+    if (target < 4) return target + 1;
+    return virtualByPalette.get(target) ?? 0;
   });
 
   const warnings: string[] = [...project.warnings];
@@ -796,25 +1007,36 @@ export function buildU1Project(input: BuildInput): { output: Uint8Array; report:
   // A creator's "by object" sequence brings the source printer's toolhead clearance with it.
   // The U1 profile prints by layer; leaving the stale plate flag makes Orca reject tight plates.
   settingsXml = settingsXml.replace(/[ \t]*<metadata\s+key="print_sequence"\s+value="[^"]*"\s*\/>\r?\n?/g, '');
+  // Per-object support overrides from the source project would keep supports enabled
+  // even when the process profile (and the user) disables them in Orca.
+  settingsXml = settingsXml.replace(
+    /[ \t]*<metadata\s+key="(?:enable_support|support_type)"\s+value="[^"]*"\s*\/>\r?\n?/g,
+    '',
+  );
   settingsXml = updatePlateThumbnails(settingsXml, keptOutputIds, hasOutputThumbnails ? outputThumbnails : undefined);
 
   // Replace the project settings with a clean upstream OrcaSlicer U1 project.
-  const config: Record<string, unknown> = { ...baseConfig };
-  config.filament_colour = heads.map((head) => head.color);
-  config.filament_type = heads.map((head) => head.material);
+  const config = buildProjectConfig(baseConfig, heads, virtuals);
 
   // Source projects without model settings need a minimal set.
   if (!project.modelSettingsText.trim() || settingsXml === '<config></config>') {
     settingsXml = minimalModelSettings(project, mapping1, locale);
   }
 
-  const usedHeads = Array.from(new Set(mapping.filter((target, i) => target >= 0 && project.filaments[i].used)))
-    .sort((a, b) => a - b);
+  const usedHeads = Array.from(
+    new Set(mapping.filter((target, i) => target >= 0 && target < 4 && project.filaments[i].used)),
+  ).sort((a, b) => a - b);
   const mergedSources: ConversionReport['mergedSources'] = [];
   for (const head of usedHeads) {
     const sources = project.filaments.filter((f) => f.used && mapping[f.index] === head).map((f) => f.id);
     if (sources.length > 1) mergedSources.push({ head, sourceIds: sources });
   }
+  const mixedFilaments: ConversionReport['mixedFilaments'] = virtuals.map((virtual) => ({
+    color: normalizeHex(virtual.target.color) ?? FALLBACK_COLOR,
+    material: virtual.target.material,
+    components: virtual.target.components,
+    sourceIds: project.filaments.filter((f) => f.used && mapping[f.index] === virtual.paletteIndex).map((f) => f.id),
+  }));
 
   const outEntries: Record<string, Uint8Array> = {};
   outEntries['[Content_Types].xml'] = strToU8(buildContentTypes());
@@ -846,7 +1068,7 @@ export function buildU1Project(input: BuildInput): { output: Uint8Array; report:
   // It is possible that Orca ignores some of these arrays, but a count mismatch
   // is a sign the project settings need another look.
   const colorCount = Array.isArray(config.filament_colour) ? config.filament_colour.length : 0;
-  if (colorCount !== 4) warnings.push(t('lib.build.headCount'));
+  if (colorCount !== 4 + virtuals.length) warnings.push(t('lib.build.headCount'));
 
   return {
     output: zipped,
@@ -855,6 +1077,7 @@ export function buildU1Project(input: BuildInput): { output: Uint8Array; report:
       size: zipped.byteLength,
       usedHeads,
       mergedSources,
+      mixedFilaments,
       warnings,
       plateIds: keptIds,
       invalidPaintCount,

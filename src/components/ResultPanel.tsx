@@ -52,6 +52,32 @@ export function ResultPanel({ report, heads, url, onBack }: Props) {
         })}
       </div>
 
+      {report.mixedFilaments.length ? (
+        <div className="result-mixed">
+          <p className="result-note-title">{t('result.mixedTitle')}</p>
+          <div className="result-mixed-list">
+            {report.mixedFilaments.map((mix, index) => (
+              <div key={index} className="result-head">
+                <span className="result-head-swatch" style={{ backgroundColor: mix.color }} aria-hidden="true" />
+                <div>
+                  <p className="result-head-title">
+                    Mix <span>{mix.material}</span>
+                  </p>
+                  <p className="result-head-caption">
+                    {mix.components
+                      .map((component) => `T${component.head + 1} ${Math.round(component.ratio * 100)} %`)
+                      .join(' + ')}
+                    {mix.sourceIds.length
+                      ? ` · ${t('result.mixedSources', { sources: mix.sourceIds.map((id) => `F${id}`).join(', ') })}`
+                      : ''}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       {report.mergedSources.length ? (
         <div className="result-note">
           <Info size={16} aria-hidden="true" />

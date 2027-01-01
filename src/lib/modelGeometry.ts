@@ -339,14 +339,14 @@ function flattenObject(
 }
 
 function colorResolver(
-  heads: readonly { color: string }[],
+  targetColors: readonly string[],
   mapping: readonly number[],
 ): (extruder: number) => [number, number, number] | null {
-  const headRgb = heads.map((head) => hexToRgb(head.color));
+  const targetRgb = targetColors.map((color) => hexToRgb(color));
   return (extruder: number) => {
     const target = mapping[extruder - 1];
-    if (target === undefined || target < 0 || target >= headRgb.length) return null;
-    return headRgb[target];
+    if (target === undefined || target < 0 || target >= targetRgb.length) return null;
+    return targetRgb[target];
   };
 }
 
@@ -523,7 +523,7 @@ export function renderPlateGeometry(
   project: ParsedProject,
   plateId: number | null,
   mapping: readonly number[],
-  heads: readonly { color: string }[],
+  targetColors: readonly string[],
   options: { limit?: number } = {},
 ): PlateRenderData {
   const limit = options.limit ?? 3_000_000;
@@ -535,7 +535,7 @@ export function renderPlateGeometry(
     truncated: false,
     bbox: { min: [0, 0, 0], max: [0, 0, 0], empty: true },
   };
-  const resolve = colorResolver(heads, mapping);
+  const resolve = colorResolver(targetColors, mapping);
   const plate = plateId === null ? null : project.plates.find((p) => p.id === plateId);
   const wantedIds = plate ? new Set(plate.objectIds) : null;
   let matchedAny = false;

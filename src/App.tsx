@@ -24,6 +24,7 @@ import { useI18n } from './i18n';
 import type { Translate } from './i18n/messages';
 import type { TargetMaterial } from './lib/colors';
 import { applyPrinterToMapping } from './lib/mapping';
+import { generateMixedPalette } from './lib/mixing';
 import {
   fetchPrinterSlots,
   PrinterSyncError,
@@ -285,12 +286,18 @@ export default function App() {
   );
   const noPlateSelected = multiPlate && plateMode === 'selected' && outputPlateIds.length === 0;
 
+  const mixedPalette = useMemo(() => generateMixedPalette(heads), [heads]);
+  const targetColors = useMemo(
+    () => [...heads.map((head) => head.color), ...mixedPalette.map((entry) => entry.color)],
+    [heads, mixedPalette],
+  );
+
   const previewData = useMemo(() => {
     if (!scene || !project) return null;
-    return renderPlateGeometry(scene, project, previewPlateId, mapping, heads, {
+    return renderPlateGeometry(scene, project, previewPlateId, mapping, targetColors, {
       limit: 3_000_000,
     });
-  }, [scene, project, previewPlateId, mapping, heads]);
+  }, [scene, project, previewPlateId, mapping, targetColors]);
 
   const previewOutOfBed = useMemo(() => {
     const bbox = previewData?.bbox;
@@ -356,7 +363,7 @@ export default function App() {
     // With a synchronized printer the loaded colours and materials are fixed.
     // Reassigning a source colour adopts the target head's loaded filament
     // instead of overwriting the head with the source colour.
-    if (!targetHadSource && !printer) {
+    if (target < 4 && !targetHadSource && !printer) {
       setHeads((current) => current.map((head, index) => (index === target ? { color: source.color, material: source.material } : head)));
     }
     invalidateResult();
@@ -367,7 +374,7 @@ export default function App() {
     const target = suggestHeadForSource(source.index, source.color, mapping, heads.map((head) => head.color));
     const targetHadSource = mapping.some((head, index) => index !== source.index && head === target);
     setMapping((current) => current.map((head, index) => (index === source.index ? target : head)));
-    if (!targetHadSource && !printer) {
+    if (target < 4 && !targetHadSource && !printer) {
       setHeads((current) => current.map((head, index) => (index === target ? { color: source.color, material: source.material } : head)));
     }
     invalidateResult();
@@ -462,7 +469,12 @@ export default function App() {
   };
 
   const changeHeadMaterial = (index: number, material: TargetMaterial) => {
-    setHeads((current) => current.map((head, i) => (i === index ? { ...head, material } : head)));
+    const nextHeads = heads.map((head, i) => (i === index ? { ...head, material } : head));
+    const nextPalette = generateMixedPalette(nextHeads);
+    setHeads(nextHeads);
+    setMapping((current) =>
+      current.map((target) => (target >= 4 && !nextPalette[target - 4]?.available ? UNASSIGNED : target)),
+    );
     invalidateResult();
   };
 
@@ -480,14 +492,14 @@ export default function App() {
     await tick(60);
     try {
       const config = await loadMaterialConfig(heads, fetch, document.baseURI, locale);
-      const usedHeads = Array.from(new Set(usedFilaments.map((f) => mapping[f.index]).filter((head) => head >= 0)));
+      const usedTargets = Array.from(new Set(usedFilaments.map((f) => mapping[f.index]).filter((target) => target >= 0)));
       const platesToConvert = multiPlate && plateMode === 'selected' ? outputPlateIds : plateIds;
       const plateFilterActive = platesToConvert.length > 0 && platesToConvert.length < plateIds.length;
       let thumbnails: Record<number, PlateThumbnail> | undefined;
       if (scene) {
         const rendered: Record<number, PlateThumbnail> = {};
         for (const id of platesToConvert) {
-          const geometry = renderPlateGeometry(scene, project, id, mapping, heads, {
+          const geometry = renderPlateGeometry(scene, project, id, mapping, targetColors, {
             limit: 2_000_000,
           });
           const thumb = await renderPlateThumbnail(geometry, 512);
@@ -506,6 +518,11 @@ export default function App() {
         options: {
           mapping,
           heads,
+          mixedTargets: mixedPalette.map((entry) => ({
+            color: entry.color,
+            material: entry.material,
+            components: entry.components,
+          })),
           thumbnails,
           plateIds: plateFilterActive ? platesToConvert : undefined,
         },
@@ -513,7 +530,7 @@ export default function App() {
         locale,
         plateShifts,
       });
-      if (usedHeads.length === 0) {
+      if (usedTargets.length === 0) {
         report.warnings.push(t('mapping.noUsedColors'));
       }
       const blob = new Blob([output as BlobPart], { type: 'model/3mf' });
@@ -552,6 +569,7 @@ export default function App() {
               source={source}
               target={mapping[source.index] ?? 0}
               heads={heads}
+              mixedPalette={mixedPalette}
               disabledHeads={disabledHeads}
               onAssign={(target) => assignSource(source.index, target)}
               onRemove={source.used ? undefined : () => excludeSource(source.index)}

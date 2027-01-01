@@ -49,6 +49,17 @@ update v1.0.3                      # bestimmtes Release installieren
 4. **U1-Projekt erstellen** und die fertige `<name>_U1.3mf` herunterladen.
 5. Das Ergebnis in OrcaSlicer ab 2.5.5 öffnen, die Vorschau prüfen und slicen.
 
+### Farben mischen
+
+Aus den geladenen Farben der vier Druckköpfe (vom U1 synchronisiert oder manuell eingetragen) erzeugt die App eine Auswahl an Mischfarben. Kombiniert werden nur Druckköpfe mit demselben Material:
+
+- Paare aus zwei Druckköpfen mit 25/75, 50/50 und 75/25,
+- Dreierkombinationen zu je einem Drittel.
+
+In jeder Quellfarbe öffnet der **Mix**-Button eine horizontale Auswahlleiste mit den verfügbaren Mischfarben. Eine gewählte Mischfarbe wird beim Export als virtuelles Filament (Mixed Filament) in die 3MF geschrieben. OrcaSlicer 2.5.5 oder neuer druckt die Komponenten abwechselnd in dünnen Teilschichten; der Export aktiviert dafür **Mischfarben-Unterschicht** (`enable_mixed_color_sublayer`).
+
+Die im Tool angezeigte Mischfarbe ist eine Näherung. In OrcaSlicer und im Druck erscheint die Mischung als feines Streifenmuster, besonders bei weit auseinanderliegenden Komponentenfarben. Für möglichst gleichmäßige Ergebnisse eignen sich ähnliche Farben und eine kleinere Schichthöhe. Die Auswahl gilt pro Quellfarbe; freies Malen neuer Farben direkt im Modell ist nicht enthalten.
+
 ### Sprache
 
 Oben rechts schaltet **DE / EN** die Sprache mit einem Klick um. Beim ersten Besuch wird die Browsersprache erkannt: deutsche Varianten werden Deutsch, alle anderen Sprachen Englisch. Eine manuelle Auswahl bleibt im Browser gespeichert. Die gesamte Oberfläche, Meldungen und Fehlertipps sind auf Deutsch und Englisch verfügbar.
@@ -77,11 +88,12 @@ Die direkte Abfrage funktioniert nur, wenn der Browser den Drucker im lokalen Ne
 
 - liest Objekte, Platten, Filamente und aufgemalte Flächen (`paint_color`) aus dem Quellprojekt,
 - lässt ungenutzte Quellslots und freie U1-Druckköpfe unzugeordnet,
-- schreibt alle Objekt-, Teil- und Farbverweise auf die vier U1-Slots um,
+- schreibt alle Objekt-, Teil- und Farbverweise auf die vier U1-Slots und die verwendeten Mischfilamente um,
+- legt verwendete Mischfarben als virtuelle Filamente mit Komponenten und Teilschicht-Verhältnissen an,
 - ersetzt die Druckereinstellungen vollständig durch die U1-Standardprofile aus OrcaSlicer 2.5.5 (0,4 mm Düsen, 0,20 mm Standard),
 - verwendet je Druckkopf eines von vier Materialprofilen: Generic PLA, Generic PETG, Snapmaker ABS oder Generic TPU,
 - übernimmt die Objektpositionen unverändert,
-- entfernt printerspezifische Platteneinstellungen wie den By-Object-Druckmodus des Quellherstellers,
+- entfernt printerspezifische Platteneinstellungen wie den By-Object-Druckmodus des Quellherstellers sowie objektspezifische Stützstruktur-Überschreibungen,
 - erzeugt eine Vorschau der Platten aus der aktuellen Farbzuordnung,
 - lässt die Quelldatei unangetastet.
 
@@ -92,6 +104,7 @@ Die direkte Abfrage funktioniert nur, wenn der Browser den Drucker im lokalen Ne
 - **Keine automatische Neuanordnung.** Objekte behalten ihre Position aus dem Quellprojekt. Wenn ein Modell für ein größeres Bambu-Bett gedacht ist, müssen die Objekte in OrcaSlicer auf das U1-Bett gezogen werden.
 - **Kein Creator-Tuning.** Prozess- und Filamenteinstellungen des Erstellers werden nicht übernommen. Es gelten die U1-Standardprofile.
 - **Farbverläufe und Spezialfilamente** werden als einfache Farbe behandelt.
+- **Mischfarben sind Näherungen.** OrcaSlicer druckt die Komponenten in abwechselnden Teilschichten statt sie physisch zu mischen. Das Ergebnis kann je nach Schichthöhe und Farbabstand sichtbar gestreift wirken. Mischbar sind nur geladene Filamente desselben Materials; die angezeigte Zielfarbe ist nur eine Vorschau.
 - **Vorschau-Limit:** Die 3D-Vorschau stellt bis zu 3.000.000 Flächen dar (inklusive der aus Farbbäumen erzeugten Unterdreiecke), die Projektminiaturen bis zu 2.000.000. Darüber wird die Vorschau gekürzt; die Konvertierung bleibt vollständig.
 - **Mehrere Platten:** Bei Projekten mit mehreren Platten lässt sich wählen, ob **alle Platten** oder **nur ausgewählte Platten** exportiert werden. Die Vorschau zentriert jede Platte einzeln auf dem U1-Bett, damit auch weiter entfernte Platten vollständig sichtbar sind. Die angezeigten Quellfarben richten sich nach der in der Vorschau gewählten Platte (P1, P2 usw.), unabhängig von der Exportauswahl. Werden nur einzelne Platten exportiert, werden sie im Ergebnis fortlaufend nummeriert und auf das U1-Bett verschoben; beim Export aller Platten bleibt die Bambu-Plattenanordnung erhalten.
 - Das Ergebnis ersetzt keine Prüfung in OrcaSlicer. Vor dem Druck besonders auf Farbzuordnung, Material, Stützstrukturen und Bauraum achten.
@@ -157,6 +170,17 @@ update v1.0.3                      # install a specific release
 4. Click **U1-Projekt erstellen** (Create U1 project) and download the resulting `<name>_U1.3mf`.
 5. Open the result in OrcaSlicer 2.5.5 or newer, check the preview and slice.
 
+### Mixing colours
+
+From the loaded colours of the four toolheads (synced from the U1 or entered manually), the app derives a palette of mixed colours. Only toolheads with the same material are combined:
+
+- pairs of two toolheads at 25/75, 50/50 and 75/25,
+- three-way combinations in equal parts.
+
+In each source colour, the **Mix** button opens a horizontal selection bar with the available mixed colours. A chosen mixed colour is written to the 3MF as a virtual filament (Mixed Filament). OrcaSlicer 2.5.5 or newer prints the components in alternating thin sublayers; the export enables **mixed colour sublayer** (`enable_mixed_color_sublayer`) for this.
+
+The mixed colour shown in the tool is an approximation. In OrcaSlicer and in the print it appears as a fine stripe pattern, especially when the component colours differ strongly. For the most even result, use similar colours and a smaller layer height. The palette applies per source colour; freehand painting of new colours directly on the model is not included.
+
 ### Language
 
 At the top right, **DE / EN** switches the language with a single click. On first visit the browser language is detected: German variants use German, all other languages use English. A manual choice is stored in the browser. The entire interface, messages and error hints are available in German and English.
@@ -185,11 +209,12 @@ Direct querying only works if the browser is allowed to reach the printer on the
 
 - reads objects, plates, filaments and painted areas (`paint_color`) from the source project,
 - leaves unused source slots and free U1 toolheads unassigned,
-- rewrites all object, part and colour references to the four U1 slots,
+- rewrites all object, part and colour references to the four U1 slots and the mixed filaments in use,
+- creates used mixed colours as virtual filaments with their components and sublayer ratios,
 - fully replaces the printer settings with the U1 stock profiles from OrcaSlicer 2.5.5 (0.4 mm nozzles, 0.20 mm standard),
 - uses one of four material profiles per toolhead: Generic PLA, Generic PETG, Snapmaker ABS or Generic TPU,
 - keeps object positions unchanged,
-- removes printer-specific plate settings such as the source manufacturer's by-object print mode,
+- removes printer-specific plate settings such as the source manufacturer's by-object print mode and per-object support overrides,
 - generates a preview of the plates from the current colour assignment,
 - leaves the source file untouched.
 
@@ -200,6 +225,7 @@ Direct querying only works if the browser is allowed to reach the printer on the
 - **No automatic rearrangement.** Objects keep their position from the source project. If a model is intended for a larger Bambu bed, the objects must be dragged onto the U1 bed in OrcaSlicer.
 - **No creator tuning.** The creator's process and filament settings are not adopted. The U1 stock profiles apply.
 - **Colour gradients and special filaments** are treated as a single colour.
+- **Mixed colours are approximations.** OrcaSlicer prints the components in alternating sublayers instead of physically mixing them. The result can look visibly striped depending on layer height and colour distance. Only loaded filaments of the same material can be mixed; the displayed target colour is a preview only.
 - **Preview limit:** The 3D preview renders up to 3,000,000 faces (including sub-triangles generated from colour trees), the project thumbnails up to 2,000,000. Beyond that the preview is truncated; the conversion remains complete.
 - **Multiple plates:** For projects with multiple plates, you can choose whether to export **all plates** or **only selected plates**. The preview centres each plate individually on the U1 bed so that distant plates are fully visible too. The source colours shown depend on the plate selected in the preview (P1, P2, etc.), independent of the export selection. If only individual plates are exported, they are numbered consecutively in the result and moved onto the U1 bed; when exporting all plates, the Bambu plate arrangement is preserved.
 - The result does not replace checking in OrcaSlicer. Before printing, pay particular attention to colour assignment, material, supports and build volume.
