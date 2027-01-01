@@ -1,0 +1,8 @@
+services:
+  u1-farbwerk:
+    build: .
+    image: u1-farbwerk:latest
+    container_name: u1-farbwerk
+    ports:
+      - "8080:8080"
+    restart: unless-stopped

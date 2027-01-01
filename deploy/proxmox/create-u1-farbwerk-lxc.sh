@@ -1,0 +1,184 @@
+#!/usr/bin/env bash
+# Creates a small Debian 12 LXC container on Proxmox VE and serves the static
+# U1 Farbwerk build from nginx. Run this on the Proxmox host as root, after
+# building the app with `npm ci && npm run build` in the repository checkout.
+set -euo pipefail
+
+CTID="${CTID:-120}"
+HOSTNAME="${HOSTNAME:-u1-farbwerk}"
+CORES="${CORES:-1}"
+MEMORY="${MEMORY:-256}"
+DISK_GB="${DISK_GB:-2}"
+STORAGE="${STORAGE:-local-lvm}"
+BRIDGE="${BRIDGE:-vmbr0}"
+NET_IP="${NET_IP:-ip=dhcp}"
+TEMPLATE_STORE="${TEMPLATE_STORE:-local}"
+
+usage() {
+  cat <<EOF
+Usage: $0 [options]
+
+Options (or matching environment variables):
+  --ctid ID             Container id (default: 120)
+  --hostname NAME       Container hostname (default: u1-farbwerk)
+  --ip CONFIG           pct net0 ip setting (default: ip=dhcp)
+  --storage STORAGE     Rootfs storage (default: local-lvm)
+  --bridge BRIDGE       Network bridge (default: vmbr0)
+  --cores N             CPU cores (default: 1)
+  --memory MB           RAM in MiB (default: 256)
+  --disk GB             Disk size in GiB (default: 2)
+  --template-store S    Proxmox storage for the OS template (default: local)
+  -h, --help            Show this help
+
+The repository must already contain dist/index.html. Run `npm ci && npm run build` first.
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --ctid) CTID="$2"; shift 2 ;;
+    --hostname) HOSTNAME="$2"; shift 2 ;;
+    --ip) NET_IP="$2"; shift 2 ;;
+    --storage) STORAGE="$2"; shift 2 ;;
+    --bridge) BRIDGE="$2"; shift 2 ;;
+    --cores) CORES="$2"; shift 2 ;;
+    --memory) MEMORY="$2"; shift 2 ;;
+    --disk) DISK_GB="$2"; shift 2 ;;
+    --template-store) TEMPLATE_STORE="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "Unknown option: $1" >&2; usage; exit 1 ;;
+  esac
+done
+
+if [[ "$(id -u)" -ne 0 ]]; then
+  echo "Please run this script as root on the Proxmox VE host." >&2
+  exit 1
+fi
+
+for command in pct pveam tar; do
+  if ! command -v "$command" >/dev/null 2>&1; then
+    echo "Required command not found: $command. Run this script on Proxmox VE." >&2
+    exit 1
+  fi
+done
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+DIST_DIR="$REPO_ROOT/dist"
+
+if [[ ! -f "$DIST_DIR/index.html" ]]; then
+  echo "dist/index.html not found. Build the app first: npm ci && npm run build" >&2
+  exit 1
+fi
+
+if pct status "$CTID" >/dev/null 2>&1; then
+  echo "Container $CTID already exists. Choose another --ctid." >&2
+  exit 1
+fi
+
+echo "Looking up the latest Debian 12 LXC template..."
+TEMPLATE="$(pveam available --section system | awk '/debian-12-standard/{print $2}' | sort -V | tail -n 1)"
+if [[ -z "$TEMPLATE" ]]; then
+  echo "No debian-12-standard template found in the appliance list." >&2
+  exit 1
+fi
+
+ARCHIVE_PATH="/var/lib/vz/template/cache/$TEMPLATE"
+if [[ ! -f "$ARCHIVE_PATH" ]]; then
+  echo "Downloading $TEMPLATE..."
+  pveam download "$TEMPLATE_STORE" "$TEMPLATE"
+fi
+
+echo "Creating container $CTID ($HOSTNAME)..."
+pct create "$CTID" "$TEMPLATE_STORE:vztmpl/$TEMPLATE" \
+  --hostname "$HOSTNAME" \
+  --ostype debian \
+  --arch amd64 \
+  --cores "$CORES" \
+  --memory "$MEMORY" \
+  --swap 0 \
+  --rootfs "$STORAGE:$DISK_GB" \
+  --net0 "name=eth0,bridge=$BRIDGE,$NET_IP" \
+  --unprivileged 1 \
+  --features nesting=1 \
+  --onboot 1
+
+pct start "$CTID"
+echo "Waiting for the container to boot..."
+for _ in $(seq 1 20); do
+  if pct exec "$CTID" -- true >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+
+echo "Installing nginx..."
+pct exec "$CTID" -- env DEBIAN_FRONTEND=noninteractive bash -lc \
+  'apt-get update -qq && apt-get install -y -qq nginx-light ca-certificates >/dev/null'
+
+echo "Copying the built app..."
+pct exec "$CTID" -- mkdir -p /var/www/u1-farbwerk
+tar -C "$DIST_DIR" -cf - . | pct exec "$CTID" -- tar -C /var/www/u1-farbwerk -xf -
+
+echo "Writing nginx configuration..."
+TMP_CONF="$(mktemp)"
+trap 'rm -f "$TMP_CONF"' EXIT
+cat > "$TMP_CONF" <<'NGINX'
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name _;
+
+    root /var/www/u1-farbwerk;
+    index index.html;
+    charset utf-8;
+    server_tokens off;
+
+    gzip on;
+    gzip_comp_level 6;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css application/javascript application/json image/svg+xml;
+
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), usb=()" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' http: https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'" always;
+
+    location /assets/ {
+        expires 30d;
+        add_header Cache-Control "public, immutable";
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), usb=()" always;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' http: https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'" always;
+    }
+
+    location /u1-configs/ {
+        expires 7d;
+        add_header Cache-Control "public";
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), usb=()" always;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' http: https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'" always;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
+NGINX
+pct push "$CTID" "$TMP_CONF" /etc/nginx/sites-available/default
+pct exec "$CTID" -- nginx -t
+pct exec "$CTID" -- systemctl reload nginx || pct exec "$CTID" -- systemctl restart nginx
+
+IP_ADDRESS="$(pct exec "$CTID" -- hostname -I 2>/dev/null | awk '{print $1}')"
+echo
+echo "U1 Farbwerk is running in container $CTID."
+if [[ -n "$IP_ADDRESS" ]]; then
+  echo "Open: http://$IP_ADDRESS/"
+  echo "For direct U1 sync (CORS on the stock U1), use a hostname ending in .lan/.local or localhost."
+else
+  echo "Open the container's IP address in your browser (DHCP may still be assigning it)."
+fi
+echo "Update later by pushing a new dist/ into /var/www/u1-farbwerk inside the container."
