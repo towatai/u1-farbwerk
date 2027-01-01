@@ -1,0 +1,31 @@
+name: Docker build
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t u1-farbwerk:test .
+
+      - name: Run container and verify it serves the app
+        run: |
+          docker run -d --name u1-farbwerk-test -p 8080:8080 u1-farbwerk:test
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8080/healthz; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8080/healthz | grep -q "ok"
+          curl -fsS http://127.0.0.1:8080/ | grep -q "U1 Farbwerk"
+          curl -fsS http://127.0.0.1:8080/u1-configs/PLA-PLA-PLA-PLA.json >/dev/null
+          docker logs u1-farbwerk-test
