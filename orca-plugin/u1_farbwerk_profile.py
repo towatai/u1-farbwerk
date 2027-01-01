@@ -5,9 +5,9 @@
 #
 # [tool.orcaslicer.plugin]
 # name = "U1 Farbwerk Profile"
-# description = "Uebernimmt das aktuell in OrcaSlicer gewaehlte Druckerprofil im Hintergrund in U1 Farbwerk und kann bestehende 3MF-Dateien auf dieses Profil umschreiben."
+# description = "U1 Farbwerk: provides the selected OrcaSlicer printer profile to the web app in the background and patches existing 3MF files. / Uebernimmt das gewaehlte Druckerprofil im Hintergrund in U1 Farbwerk und passt bestehende 3MF-Dateien an."
 # author = "towatai"
-# version = "1.1.0"
+# version = "1.1.1"
 # ///
 
 import base64
@@ -26,6 +26,46 @@ DEFAULT_APP_URL = "http://localhost:80/"
 BRIDGE_HOST = "127.0.0.1"
 BRIDGE_PORT = 47311
 
+MESSAGES = {
+    "de": {
+        "send_done": "Profil im Hintergrund bereitgestellt: {name}. U1 Farbwerk uebernimmt es automatisch, solange die Seite geoeffnet ist.",
+        "no_profile": "Kein Druckerprofil erkannt.",
+        "open_failed": "Oeffnen fehlgeschlagen: {err}",
+        "error": "Fehler: {err}",
+        "patch_no_profile": "Kein Druckerprofil erkannt. Bitte in OrcaSlicer ein Druckerprofil waehlen.",
+        "patch_progress": "3MF wird angepasst ...",
+    },
+    "en": {
+        "send_done": "Profile provided in background: {name}. U1 Farbwerk picks it up automatically while the page is open.",
+        "no_profile": "No printer profile detected.",
+        "open_failed": "Could not open website: {err}",
+        "error": "Error: {err}",
+        "patch_no_profile": "No printer profile detected. Please select a printer profile in OrcaSlicer.",
+        "patch_progress": "Patching 3MF ...",
+    },
+}
+
+
+def current_language() -> str:
+    try:
+        app_language = getattr(orca.host, "app_language", None)
+        if callable(app_language):
+            code = str(app_language() or "en")
+        else:
+            code = str(orca.host.app_info().get("language", "en") or "en")
+    except Exception:
+        code = "en"
+    return "de" if code.lower().startswith("de") else "en"
+
+
+def message_text(lang: str, key: str, **kwargs) -> str:
+    table = MESSAGES.get(lang, MESSAGES["en"])
+    text = table.get(key, MESSAGES["en"].get(key, key))
+    try:
+        return text.format(**kwargs)
+    except Exception:
+        return text
+
 
 def current_printer_profile_name() -> str:
     try:
@@ -40,7 +80,7 @@ def patch_3mf_bytes(raw: bytes, profile_name: str) -> bytes:
     """Return a copy of the 3MF with printer_settings_id set to profile_name."""
     profile_name = profile_name.strip()
     if not profile_name:
-        raise ValueError("Kein Druckerprofil ausgewaehlt")
+        raise ValueError("No printer profile selected")
 
     with zipfile.ZipFile(io.BytesIO(raw), "r") as zin:
         entries = [(info, zin.read(info.filename)) for info in zin.infolist()]
@@ -51,15 +91,15 @@ def patch_3mf_bytes(raw: bytes, profile_name: str) -> bytes:
             config_index = index
             break
     if config_index is None:
-        raise ValueError("Die Datei enthaelt keine Metadata/project_settings.config")
+        raise ValueError("The file contains no Metadata/project_settings.config")
 
     info, data = entries[config_index]
     try:
         config = json.loads(data.decode("utf-8-sig"))
     except Exception as exc:
-        raise ValueError("Projekteinstellungen konnten nicht gelesen werden: %s" % exc)
+        raise ValueError("Project settings could not be read: %s" % exc)
     if not isinstance(config, dict):
-        raise ValueError("Die Projekteinstellungen haben ein unerwartetes Format")
+        raise ValueError("Project settings have an unexpected format")
     config["printer_settings_id"] = profile_name
     entries[config_index] = (info, json.dumps(config, ensure_ascii=False, indent=2).encode("utf-8"))
 
@@ -143,25 +183,88 @@ PAGE_HTML = r"""<!doctype html>
   <h2>U1 Farbwerk</h2>
 
   <div class="box">
-    <label>Aktuelles Druckerprofil in OrcaSlicer</label>
-    <div id="profile" class="profile">wird gelesen ...</div>
-    <button id="sendBtn" type="button">Profil im Hintergrund senden</button>
+    <label data-i18n="currentProfile">Aktuelles Druckerprofil in OrcaSlicer</label>
+    <div id="profile" class="profile" data-i18n="reading">wird gelesen ...</div>
+    <button id="sendBtn" type="button" data-i18n="sendBtn">Profil im Hintergrund senden</button>
     <div id="sendStatus" class="status"></div>
-    <p>Solange U1 Farbwerk im Browser geoeffnet ist, uebernimmt die App das Profil automatisch im Hintergrund. Die Website wird dabei nicht geoeffnet.</p>
-    <label for="appUrl">Adresse von U1 Farbwerk (nur fuer "Website oeffnen")</label>
+    <p data-i18n="info">Solange U1 Farbwerk im Browser geoeffnet ist, uebernimmt die App das Profil automatisch im Hintergrund. Die Website wird dabei nicht geoeffnet.</p>
+    <label for="appUrl" data-i18n="appUrl">Adresse von U1 Farbwerk (nur fuer "Website oeffnen")</label>
     <input id="appUrl" type="text" spellcheck="false" value="http://localhost:80/">
-    <button id="openBtn" class="secondary" type="button">Website oeffnen</button>
+    <button id="openBtn" class="secondary" type="button" data-i18n="openBtn">Website oeffnen</button>
   </div>
 
   <div class="box">
-    <h3>Bestehende 3MF anpassen</h3>
-    <p>Schreibt das aktuell gewaehlte Druckerprofil in eine bereits exportierte 3MF. Die Datei wird heruntergeladen und muss danach in OrcaSlicer neu geoeffnet werden.</p>
+    <h3 data-i18n="patchTitle">Bestehende 3MF anpassen</h3>
+    <p data-i18n="patchInfo">Schreibt das aktuell gewaehlte Druckerprofil in eine bereits exportierte 3MF. Die Datei wird heruntergeladen und muss danach in OrcaSlicer neu geoeffnet werden.</p>
     <input id="fileInput" type="file" accept=".3mf,model/3mf">
     <div id="patchStatus" class="status"></div>
-    <a id="downloadLink" class="download" style="display:none" download>Angepasste 3MF herunterladen</a>
+    <a id="downloadLink" class="download" style="display:none" download></a>
   </div>
 
 <script>
+const I18N = {
+  de: {
+    currentProfile: 'Aktuelles Druckerprofil in OrcaSlicer',
+    reading: 'wird gelesen ...',
+    noProfile: 'Kein Druckerprofil erkannt',
+    sendBtn: 'Profil im Hintergrund senden',
+    info: 'Solange U1 Farbwerk im Browser geoeffnet ist, uebernimmt die App das Profil automatisch im Hintergrund. Die Website wird dabei nicht geoeffnet.',
+    appUrl: 'Adresse von U1 Farbwerk (nur fuer "Website oeffnen")',
+    openBtn: 'Website oeffnen',
+    patchTitle: 'Bestehende 3MF anpassen',
+    patchInfo: 'Schreibt das aktuell gewaehlte Druckerprofil in eine bereits exportierte 3MF. Die Datei wird heruntergeladen und muss danach in OrcaSlicer neu geoeffnet werden.',
+    bridgeActive: 'Hintergrund-Uebergabe aktiv auf 127.0.0.1:{port}.',
+    bridgeError: 'Hintergrund-Uebergabe nicht aktiv: {err}',
+    patchReading: 'Datei wird gelesen ...',
+    patchTransfer: 'Datei wird an das Plugin uebergeben ...',
+    patchReadError: 'Fehler beim Lesen der Datei: {err}',
+    patchDone: 'Fertig. Datei heruntergeladen. Bitte in OrcaSlicer neu oeffnen.',
+    downloadLink: 'Angepasste 3MF herunterladen ({name})',
+    defaultDownload: 'Angepasste 3MF herunterladen'
+  },
+  en: {
+    currentProfile: 'Current printer profile in OrcaSlicer',
+    reading: 'reading ...',
+    noProfile: 'No printer profile detected',
+    sendBtn: 'Send profile in background',
+    info: 'While U1 Farbwerk is open in the browser, the app picks up the profile automatically in the background. The website is not opened.',
+    appUrl: 'U1 Farbwerk address (only for "Open website")',
+    openBtn: 'Open website',
+    patchTitle: 'Patch existing 3MF',
+    patchInfo: 'Writes the currently selected printer profile into an existing 3MF. The file is downloaded and must then be reopened in OrcaSlicer.',
+    bridgeActive: 'Background bridge active on 127.0.0.1:{port}.',
+    bridgeError: 'Background bridge not active: {err}',
+    patchReading: 'Reading file ...',
+    patchTransfer: 'Transferring file to the plugin ...',
+    patchReadError: 'Could not read file: {err}',
+    patchDone: 'Done. File downloaded. Please reopen it in OrcaSlicer.',
+    downloadLink: 'Download patched 3MF ({name})',
+    defaultDownload: 'Download patched 3MF'
+  }
+};
+let currentLang = 'en';
+let currentProfile = '';
+let patchState = null;
+
+function t(key, params) {
+  let text = (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key;
+  if (params) {
+    for (const name of Object.keys(params)) text = text.replaceAll('{' + name + '}', String(params[name]));
+  }
+  return text;
+}
+
+function applyLanguage(lang) {
+  currentLang = lang === 'de' ? 'de' : 'en';
+  document.documentElement.lang = currentLang;
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const key = el.getAttribute('data-i18n');
+    if (key === 'reading' || key === 'noProfile') return;
+    el.textContent = t(key);
+  });
+  if (!currentProfile) profileEl.textContent = t('reading');
+}
+
 const profileEl = document.getElementById('profile');
 const appUrlEl = document.getElementById('appUrl');
 const sendBtn = document.getElementById('sendBtn');
@@ -170,8 +273,6 @@ const sendStatus = document.getElementById('sendStatus');
 const fileInput = document.getElementById('fileInput');
 const patchStatus = document.getElementById('patchStatus');
 const downloadLink = document.getElementById('downloadLink');
-let currentProfile = '';
-let patchState = null;
 
 function sendSettings() {
   orca.postMessage({ type: 'settings', appUrl: appUrlEl.value });
@@ -194,14 +295,15 @@ appUrlEl.addEventListener('change', sendSettings);
 orca.onMessage((data) => {
   if (!data) return;
   if (data.type === 'state') {
+    applyLanguage(data.lang || 'en');
     currentProfile = data.name || '';
-    profileEl.textContent = currentProfile || 'Kein Druckerprofil erkannt';
+    profileEl.textContent = currentProfile || t('noProfile');
     if (data.appUrl) appUrlEl.value = data.appUrl;
-    if (data.bridgeError) sendStatus.textContent = 'Hintergrund-Uebergabe nicht aktiv: ' + data.bridgeError;
-    else if (data.bridgePort) sendStatus.textContent = 'Hintergrund-Uebergabe aktiv auf 127.0.0.1:' + data.bridgePort + '.';
+    if (data.bridgeError) sendStatus.textContent = t('bridgeError', { err: data.bridgeError });
+    else if (data.bridgePort) sendStatus.textContent = t('bridgeActive', { port: data.bridgePort });
   } else if (data.type === 'profile') {
     currentProfile = data.name || '';
-    profileEl.textContent = currentProfile || 'Kein Druckerprofil erkannt';
+    profileEl.textContent = currentProfile || t('noProfile');
   } else if (data.type === 'send-status') {
     sendStatus.textContent = data.message || '';
   } else if (data.type === 'patch-status') {
@@ -220,9 +322,10 @@ orca.onMessage((data) => {
       downloadLink.href = url;
       downloadLink.download = data.name || 'patched.3mf';
       downloadLink.style.display = 'inline-block';
-      downloadLink.textContent = 'Angepasste 3MF herunterladen (' + (data.name || 'patched.3mf') + ')';
+      downloadLink.textContent = t('downloadLink', { name: data.name || 'patched.3mf' });
       downloadLink.click();
-      patchStatus.textContent = 'Fertig. Datei heruntergeladen. Bitte in OrcaSlicer neu oeffnen.';
+      patchStatus.textContent = t('patchDone');
+      sendBtn.disabled = false;
     }
   }
 });
@@ -241,7 +344,7 @@ fileInput.addEventListener('change', async () => {
   if (!file) return;
   sendSettings();
   patchState = { id: Date.now().toString(36) + Math.random().toString(36).slice(2), chunks: {}, received: 0 };
-  patchStatus.textContent = 'Datei wird gelesen ...';
+  patchStatus.textContent = t('patchReading');
   sendStatus.textContent = '';
   sendBtn.disabled = true;
   downloadLink.style.display = 'none';
@@ -249,17 +352,18 @@ fileInput.addEventListener('change', async () => {
     const buffer = new Uint8Array(await file.arrayBuffer());
     const chunkSize = 384 * 1024;
     const total = Math.ceil(buffer.length / chunkSize) || 1;
-    patchStatus.textContent = 'Datei wird an das Plugin uebergeben ...';
+    patchStatus.textContent = t('patchTransfer');
     for (let i = 0; i < total; i++) {
       const chunk = buffer.subarray(i * chunkSize, Math.min(buffer.length, (i + 1) * chunkSize));
       orca.postMessage({ type: 'patch-chunk', id: patchState.id, index: i, total, name: file.name, profile: currentProfile, data: bytesToBase64(chunk) });
     }
   } catch (err) {
-    patchStatus.textContent = 'Fehler beim Lesen der Datei: ' + err;
+    patchStatus.textContent = t('patchReadError', { err: err });
     sendBtn.disabled = false;
   }
 });
 
+applyLanguage((navigator.language || 'en').toLowerCase().startsWith('de') ? 'de' : 'en');
 sendSettings();
 orca.postMessage({ type: 'ready' });
 </script>
@@ -282,11 +386,13 @@ class U1FarbwerkProfilePage(orca.pages.PagesPluginCapabilityBase):
         self._app_url = str(saved.get("appUrl") or DEFAULT_APP_URL)
         self._uploads = getattr(self, "_uploads", {})
         self._profile_name = getattr(self, "_profile_name", "")
+        self._lang = current_language()
 
     def on_load(self):
         self._app_url = DEFAULT_APP_URL
         self._uploads = {}
         self._profile_name = ""
+        self._lang = "en"
         self._server = None
         self._bridge_error = ""
         self._load_settings()
@@ -334,18 +440,23 @@ class U1FarbwerkProfilePage(orca.pages.PagesPluginCapabilityBase):
         except Exception:
             pass
 
+    def _t(self, key: str, **kwargs) -> str:
+        return message_text(getattr(self, "_lang", current_language()), key, **kwargs)
+
     def _send_profile(self, name: str = ""):
+        self._lang = current_language()
         profile = (name or self._refresh_profile() or self._profile_name or "").strip()
         if not profile:
-            self.post_message({"type": "send-status", "message": "Kein Druckerprofil erkannt."})
+            self.post_message({"type": "send-status", "message": self._t("no_profile")})
             return
         self._profile_name = profile
-        self.post_message({"type": "send-status", "message": "Profil im Hintergrund bereitgestellt: " + profile + ". U1 Farbwerk uebernimmt es automatisch, solange die Seite geoeffnet ist."})
+        self.post_message({"type": "send-status", "message": self._t("send_done", name=profile)})
 
     def on_message(self, data):
         try:
             if not isinstance(data, dict):
                 return
+            self._lang = current_language()
             kind = data.get("type")
             if kind == "ready":
                 self._load_settings()
@@ -355,6 +466,7 @@ class U1FarbwerkProfilePage(orca.pages.PagesPluginCapabilityBase):
                     "type": "state",
                     "name": self._profile_name,
                     "appUrl": self._app_url,
+                    "lang": self._lang,
                     "bridgePort": BRIDGE_PORT if getattr(self, "_server", None) is not None else 0,
                     "bridgeError": getattr(self, "_bridge_error", ""),
                 })
@@ -368,11 +480,11 @@ class U1FarbwerkProfilePage(orca.pages.PagesPluginCapabilityBase):
                 try:
                     webbrowser.open(app_url)
                 except Exception as exc:
-                    self.post_message({"type": "send-status", "message": "Oeffnen fehlgeschlagen: %s" % exc})
+                    self.post_message({"type": "send-status", "message": self._t("open_failed", err=exc)})
             elif kind == "patch-chunk":
                 self._receive_patch_chunk(data)
         except Exception as exc:
-            self.post_message({"type": "patch-status", "message": "Fehler: %s" % exc})
+            self.post_message({"type": "patch-status", "message": self._t("error", err=exc)})
 
     def on_lifecycle_event(self, event, ctx):
         try:
@@ -382,10 +494,11 @@ class U1FarbwerkProfilePage(orca.pages.PagesPluginCapabilityBase):
                 return
             if event == kinds.PresetSelected and getattr(ctx, "msg", "") != "printer":
                 return
+            self._lang = current_language()
             name = self._refresh_profile()
             self.post_message({"type": "profile", "name": name})
             if event == kinds.PresetSelected and name:
-                self.post_message({"type": "send-status", "message": "Profil im Hintergrund bereitgestellt: " + name + ". U1 Farbwerk uebernimmt es automatisch, solange die Seite geoeffnet ist."})
+                self.post_message({"type": "send-status", "message": self._t("send_done", name=name)})
         except Exception:
             pass
 
@@ -400,10 +513,11 @@ class U1FarbwerkProfilePage(orca.pages.PagesPluginCapabilityBase):
         if len(upload["chunks"]) < total:
             return
         self._uploads.pop(upload_id, None)
+        self._lang = current_language()
         raw = base64.b64decode("".join(upload["chunks"][i] for i in range(total)))
         profile = upload["profile"] or self._refresh_profile() or self._profile_name
         if not profile:
-            self.post_message({"type": "patch-status", "message": "Kein Druckerprofil erkannt. Bitte in OrcaSlicer ein Druckerprofil waehlen."})
+            self.post_message({"type": "patch-status", "message": self._t("patch_no_profile")})
             return
         patched = patch_3mf_bytes(raw, profile)
         stem = upload["name"]
@@ -413,7 +527,7 @@ class U1FarbwerkProfilePage(orca.pages.PagesPluginCapabilityBase):
         encoded = base64.b64encode(patched).decode("ascii")
         chunk_chars = 512 * 1024
         total_chunks = max(1, (len(encoded) + chunk_chars - 1) // chunk_chars)
-        self.post_message({"type": "patch-status", "message": "3MF wird angepasst ..."})
+        self.post_message({"type": "patch-status", "message": self._t("patch_progress")})
         for i in range(total_chunks):
             self.post_message({
                 "type": "patch-result-chunk",
