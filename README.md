@@ -61,7 +61,7 @@ update v1.0.3                      # bestimmtes Release installieren
 
 ### Benutzerdefiniertes Druckerprofil
 
-Standardmäßig ist die Option **Benutzerdefiniertes Druckerprofil in OrcaSlicer behalten** aktiv. Trage im Feld **Name des Druckerprofils in OrcaSlicer** den exakten Namen deines Profils ein, zum Beispiel `Snapmaker U1 (0.4 nozzle) Marco`. Beim Öffnen der 3MF verwendet OrcaSlicer dann dieses Profil, ohne die Modell- und Farbanpassungen zurückzusetzen. Bleibt das Feld leer, wird keine feste Profilreferenz eingebettet. Zum Verwenden des mitgelieferten Standardprofils die Option deaktivieren.
+Standardmäßig ist die Option **Benutzerdefiniertes Druckerprofil in OrcaSlicer behalten** aktiv. Trage im Feld **Name des Druckerprofils in OrcaSlicer** den exakten Namen deines Profils ein, zum Beispiel `Snapmaker U1 (0.4 nozzle) Custom`. Beim Öffnen der 3MF verwendet OrcaSlicer dann dieses Profil, ohne die Modell- und Farbanpassungen zurückzusetzen. Bleibt das Feld leer, wird keine feste Profilreferenz eingebettet. Zum Verwenden des mitgelieferten Standardprofils die Option deaktivieren.
 
 ### OrcaSlicer-Plugin (Profil automatisch übernehmen)
 
@@ -195,7 +195,7 @@ update v1.0.3                      # install a specific release
 
 ### Custom printer profile
 
-The option **Keep custom printer profile in OrcaSlicer** is enabled by default. Enter the exact name of your profile in the **Printer profile name in OrcaSlicer** field, for example `Snapmaker U1 (0.4 nozzle) Marco`. When opening the 3MF, OrcaSlicer then uses that profile without resetting the model and colour adjustments. If the field is empty, no fixed profile reference is embedded. Disable the option to use the bundled stock profile.
+The option **Keep custom printer profile in OrcaSlicer** is enabled by default. Enter the exact name of your profile in the **Printer profile name in OrcaSlicer** field, for example `Snapmaker U1 (0.4 nozzle) Custom`. When opening the 3MF, OrcaSlicer then uses that profile without resetting the model and colour adjustments. If the field is empty, no fixed profile reference is embedded. Disable the option to use the bundled stock profile.
 
 ### OrcaSlicer plugin (automatic profile sync)
 
