@@ -63,6 +63,15 @@ update v1.0.3                      # bestimmtes Release installieren
 
 Standardmäßig ist die Option **Benutzerdefiniertes Druckerprofil in OrcaSlicer behalten** aktiv. Trage im Feld **Name des Druckerprofils in OrcaSlicer** den exakten Namen deines Profils ein, zum Beispiel `Snapmaker U1 (0.4 nozzle) Marco`. Beim Öffnen der 3MF verwendet OrcaSlicer dann dieses Profil, ohne die Modell- und Farbanpassungen zurückzusetzen. Bleibt das Feld leer, wird keine feste Profilreferenz eingebettet. Zum Verwenden des mitgelieferten Standardprofils die Option deaktivieren.
 
+### OrcaSlicer-Plugin (Profil automatisch übernehmen)
+
+In `orca-plugin/u1_farbwerk_profile.py` liegt ein optionales Plugin für OrcaSlicer 2.5.5 oder neuer. Es fügt den Tab **U1 Farbwerk** hinzu und kann:
+
+- das aktuell in OrcaSlicer gewählte Druckerprofil an die Web-App senden (Button oder automatisch bei Profilwechsel über die App-Adresse mit `?orcaProfile=...`),
+- bestehende 3MF-Dateien nachträglich auf das aktuell gewählte Druckerprofil umschreiben und als Download bereitstellen.
+
+Installation: In OrcaSlicer unter **Datei → Plugins** die Datei `orca-plugin/u1_farbwerk_profile.py` installieren (alternativ in einen eigenen Unterordner unter `orca_plugins/` kopieren). Im Plugin-Tab die Adresse der App eintragen, standardmäßig `http://localhost:5173/`. Beim Senden öffnet das Plugin die App-Adresse; die Web-App übernimmt den Profilnamen automatisch und speichert ihn im Browser.
+
 ### Farben mischen
 
 Aus den geladenen Farben der vier Druckköpfe (vom U1 synchronisiert oder manuell eingetragen) erzeugt die App eine Auswahl an Mischfarben. Kombiniert werden nur Druckköpfe mit demselben Material:
@@ -187,6 +196,15 @@ update v1.0.3                      # install a specific release
 ### Custom printer profile
 
 The option **Keep custom printer profile in OrcaSlicer** is enabled by default. Enter the exact name of your profile in the **Printer profile name in OrcaSlicer** field, for example `Snapmaker U1 (0.4 nozzle) Marco`. When opening the 3MF, OrcaSlicer then uses that profile without resetting the model and colour adjustments. If the field is empty, no fixed profile reference is embedded. Disable the option to use the bundled stock profile.
+
+### OrcaSlicer plugin (automatic profile sync)
+
+`orca-plugin/u1_farbwerk_profile.py` is an optional plugin for OrcaSlicer 2.5.5 or newer. It adds a **U1 Farbwerk** tab and can:
+
+- send the currently selected OrcaSlicer printer profile to the web app (button or automatically on profile change via the app URL with `?orcaProfile=...`),
+- rewrite an existing 3MF so it references the currently selected printer profile and offer the result as a download.
+
+Installation: in OrcaSlicer open **File → Plugins** and install `orca-plugin/u1_farbwerk_profile.py` (or copy it into its own subfolder under `orca_plugins/`). In the plugin tab, set the app address (default `http://localhost:5173/`). Sending opens the app address; the web app picks up the profile name automatically and stores it in the browser.
 
 ### Mixing colours
 

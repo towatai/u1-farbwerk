@@ -84,6 +84,25 @@ function rememberPrinterProfileName(value: string) {
   }
 }
 
+function consumeOrcaProfileParam(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const url = new URL(window.location.href);
+    const value = url.searchParams.get('orcaProfile');
+    if (value === null) return null;
+    url.searchParams.delete('orcaProfile');
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    rememberPrinterProfileName(trimmed);
+    return trimmed;
+  } catch {
+    return null;
+  }
+}
+
+const INITIAL_PROFILE_FROM_URL = consumeOrcaProfileParam();
+
 function readSetupDismissed(): boolean {
   try {
     return localStorage.getItem(SETUP_DISMISSED_KEY) === '1';
@@ -162,7 +181,9 @@ export default function App() {
   const [plateMode, setPlateMode] = useState<'all' | 'selected'>('all');
   const [selectedPlateIds, setSelectedPlateIds] = useState<number[]>([]);
   const [preservePrinterProfile, setPreservePrinterProfile] = useState(true);
-  const [printerProfileName, setPrinterProfileName] = useState(readPrinterProfileName);
+  const [printerProfileName, setPrinterProfileName] = useState(
+    () => INITIAL_PROFILE_FROM_URL ?? readPrinterProfileName(),
+  );
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<AppError | null>(null);
   const [result, setResult] = useState<ResultState | null>(null);
@@ -186,6 +207,14 @@ export default function App() {
     return () => {
       if (resultRef.current?.url) URL.revokeObjectURL(resultRef.current.url);
     };
+  }, []);
+
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === PRINTER_PROFILE_STORAGE_KEY) setPrinterProfileName(event.newValue ?? '');
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
   const closeSetup = useCallback(() => {
