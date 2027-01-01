@@ -305,8 +305,10 @@ fi
 echo "U1 Farbwerk updated to $RELEASE."
 UPDATER
 sed -i "s|@REPO@|$GITHUB_REPO|g" "$TMP_UPDATE"
-pct push "$CTID" "$TMP_UPDATE" /usr/local/bin/update
-pct exec "$CTID" -- chmod 755 /usr/local/bin/update
+# Install into /usr/bin so it is on PATH even in containers that do not
+# include /usr/local/bin.
+pct push "$CTID" "$TMP_UPDATE" /usr/bin/update
+pct exec "$CTID" -- chmod 755 /usr/bin/update
 
 IP_ADDRESS="$(pct exec "$CTID" -- hostname -I 2>/dev/null | awk '{print $1}')"
 echo
