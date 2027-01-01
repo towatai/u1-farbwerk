@@ -2,6 +2,16 @@
 
 [Deutsch](#deutsch) · [English](#english)
 
+## Screenshots
+
+![U1 Farbwerk mit Beaker.3mf und Mischpalette](docs/screenshots/workspace.png)
+
+*Beaker.3mf aus MakerWorld mit Farbzuordnung und Mischpalette · Beaker.3mf from MakerWorld with colour assignment and mixed-colour palette*
+
+![U1 Farbwerk Ergebnisansicht](docs/screenshots/result.png)
+
+*Fertiges U1-Projekt zum Herunterladen · Finished U1 project ready to download*
+
 ## Deutsch
 
 Browser-Konverter für MakerWorld- und Bambu-Studio-3MF-Projekte auf dem **Snapmaker U1**. Farben werden auf die vier Druckköpfe T1 bis T4 verteilt, das Ergebnis ist ein Projekt für den normalen **OrcaSlicer 2.5.5 oder neuer**.
