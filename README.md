@@ -28,6 +28,14 @@ Das Skript lädt das neueste GitHub-Release inklusive SHA-256-Prüfung, erstellt
 
 Neue Releases werden über einen Git-Tag wie `v1.0.1` ausgelöst. Die GitHub-Action baut die App, erstellt `u1-farbwerk-dist.tar.gz` samt `.sha256` und hängt beides an das Release an.
 
+Im Container ist der Befehl `update` installiert. Er lädt das neueste Release, prüft die SHA-256-Summe und ersetzt die App-Dateien:
+
+```bash
+pct exec <CTID> -- update          # vom Proxmox-Host aus
+update                             # oder direkt in der Container-Konsole
+update v1.0.3                      # bestimmtes Release installieren
+```
+
 ## English
 
 **U1 Farbwerk** is a browser-based converter for MakerWorld and Bambu Studio 3MF projects on the **Snapmaker U1**. It maps source colours to the U1 toolheads and writes a project for stock **OrcaSlicer 2.5.5 or newer**. Everything runs locally in your browser; the 3MF file never leaves your computer.
@@ -52,6 +60,8 @@ curl -fsSL https://raw.githubusercontent.com/towatai/u1-farbwerk/main/deploy/pro
   -o create-u1-farbwerk-lxc.sh
 bash create-u1-farbwerk-lxc.sh --hostname u1-farbwerk
 ```
+
+Inside the container the `update` command downloads the latest release, verifies its SHA-256 checksum and replaces the app files. Run `pct exec <CTID> -- update` from the Proxmox host or `update` inside the container; `update v1.0.3` installs a specific release.
 
 Direct printer sync from a browser tab works best via `localhost` or a `.lan`/`.local` hostname because of the U1's CORS policy.
 

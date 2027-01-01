@@ -156,7 +156,7 @@ done
 
 echo "Installing nginx..."
 pct exec "$CTID" -- env DEBIAN_FRONTEND=noninteractive bash -lc \
-  'apt-get update -qq && apt-get install -y -qq nginx-light ca-certificates >/dev/null'
+  'apt-get update -qq && apt-get install -y -qq nginx-light ca-certificates curl >/dev/null'
 
 echo "Copying the app..."
 pct exec "$CTID" -- mkdir -p /var/www/u1-farbwerk
@@ -219,6 +219,95 @@ pct push "$CTID" "$TMP_CONF" /etc/nginx/sites-available/default
 pct exec "$CTID" -- nginx -t
 pct exec "$CTID" -- systemctl reload nginx || pct exec "$CTID" -- systemctl restart nginx
 
+echo "Installing the update command..."
+TMP_UPDATE="$TMP_DIR/update"
+cat > "$TMP_UPDATE" <<'UPDATER'
+#!/usr/bin/env bash
+# Updates the U1 Farbwerk files in this container from a GitHub release.
+# Usage: update [RELEASE_TAG]   (default: latest)
+set -euo pipefail
+
+REPO="@REPO@"
+ASSET="u1-farbwerk-dist.tar.gz"
+WEBROOT="/var/www/u1-farbwerk"
+RELEASE="${1:-latest}"
+
+case "$RELEASE" in
+  -h|--help)
+    cat <<EOF
+Usage: update [RELEASE_TAG]
+
+Downloads the latest (or the given) U1 Farbwerk release from GitHub,
+verifies its SHA-256 checksum and replaces the files in $WEBROOT.
+
+Examples:
+  update            # latest release
+  update v1.0.3     # specific release
+EOF
+    exit 0
+    ;;
+esac
+
+if [[ "$(id -u)" -ne 0 ]]; then
+  echo "Please run update as root." >&2
+  exit 1
+fi
+
+for command in curl sha256sum tar; do
+  if ! command -v "$command" >/dev/null 2>&1; then
+    echo "Required command not found: $command." >&2
+    exit 1
+  fi
+done
+
+if [[ "$RELEASE" == "latest" ]]; then
+  RELEASE_URL="https://github.com/$REPO/releases/latest/download"
+else
+  RELEASE_URL="https://github.com/$REPO/releases/download/$RELEASE"
+fi
+
+TMP_DIR="$(mktemp -d)"
+STAGE="${WEBROOT}.new"
+OLD="${WEBROOT}.old"
+
+cleanup_stage() {
+  rm -rf "$STAGE" "$OLD"
+}
+trap 'cleanup_stage; rm -rf "$TMP_DIR"' EXIT
+
+echo "Downloading U1 Farbwerk ($RELEASE) from GitHub..."
+curl -fsSL "$RELEASE_URL/$ASSET" -o "$TMP_DIR/$ASSET"
+curl -fsSL "$RELEASE_URL/$ASSET.sha256" -o "$TMP_DIR/$ASSET.sha256"
+(
+  cd "$TMP_DIR"
+  sha256sum -c "$ASSET.sha256"
+)
+
+rm -rf "$STAGE" "$OLD"
+mkdir -p "$STAGE"
+tar -C "$STAGE" -xzf "$TMP_DIR/$ASSET"
+if [[ ! -f "$STAGE/index.html" ]]; then
+  echo "The downloaded archive does not contain index.html. Nothing changed." >&2
+  exit 1
+fi
+
+echo "Replacing the app files..."
+if [[ -d "$WEBROOT" ]]; then
+  mv "$WEBROOT" "$OLD"
+fi
+mv "$STAGE" "$WEBROOT"
+rm -rf "$OLD"
+
+if command -v nginx >/dev/null 2>&1 && nginx -t >/dev/null 2>&1; then
+  systemctl reload nginx >/dev/null 2>&1 || systemctl restart nginx >/dev/null 2>&1 || true
+fi
+
+echo "U1 Farbwerk updated to $RELEASE."
+UPDATER
+sed -i "s|@REPO@|$GITHUB_REPO|g" "$TMP_UPDATE"
+pct push "$CTID" "$TMP_UPDATE" /usr/local/bin/update
+pct exec "$CTID" -- chmod 755 /usr/local/bin/update
+
 IP_ADDRESS="$(pct exec "$CTID" -- hostname -I 2>/dev/null | awk '{print $1}')"
 echo
 echo "U1 Farbwerk $RELEASE is running in container $CTID."
@@ -228,4 +317,5 @@ if [[ -n "$IP_ADDRESS" ]]; then
 else
   echo "Open the container's IP address in your browser (DHCP may still be assigning it)."
 fi
-echo "Update later by recreating the container with a newer release, or push a new dist/ into /var/www/u1-farbwerk."
+echo "Update later inside the container with: update"
+echo "  (or from the Proxmox host: pct exec $CTID -- update)"
