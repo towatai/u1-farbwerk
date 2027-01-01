@@ -7,7 +7,7 @@
 # name = "U1 Farbwerk Profile"
 # description = "U1 Farbwerk: provides the selected OrcaSlicer printer profile to the web app in the background and patches existing 3MF files. / Uebernimmt das gewaehlte Druckerprofil im Hintergrund in U1 Farbwerk und passt bestehende 3MF-Dateien an."
 # author = "towatai"
-# version = "1.1.2"
+# version = "1.1.3"
 # ///
 
 import base64
@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import orca
 
 
-DEFAULT_APP_URL = "http://localhost:80/"
+DEFAULT_APP_URL = ""
 BRIDGE_HOST = "127.0.0.1"
 BRIDGE_PORT = 47311
 
@@ -30,6 +30,7 @@ MESSAGES = {
     "de": {
         "send_done": "Profil im Hintergrund bereitgestellt: {name}. U1 Farbwerk uebernimmt es automatisch, solange die Seite geoeffnet ist.",
         "no_profile": "Kein Druckerprofil erkannt.",
+        "no_app_url": "Bitte zuerst die Adresse der selbstgehosteten U1-Farbwerk-App eintragen.",
         "open_failed": "Oeffnen fehlgeschlagen: {err}",
         "error": "Fehler: {err}",
         "patch_no_profile": "Kein Druckerprofil erkannt. Bitte in OrcaSlicer ein Druckerprofil waehlen.",
@@ -38,6 +39,7 @@ MESSAGES = {
     "en": {
         "send_done": "Profile provided in background: {name}. U1 Farbwerk picks it up automatically while the page is open.",
         "no_profile": "No printer profile detected.",
+        "no_app_url": "Please enter the address of the self-hosted U1 Farbwerk app first.",
         "open_failed": "Could not open website: {err}",
         "error": "Error: {err}",
         "patch_no_profile": "No printer profile detected. Please select a printer profile in OrcaSlicer.",
@@ -115,7 +117,10 @@ def patch_3mf_bytes(raw: bytes, profile_name: str) -> bytes:
 
 
 def app_url_with_profile(app_url: str, profile_name: str) -> str:
-    parts = urllib.parse.urlsplit(app_url.strip() or DEFAULT_APP_URL)
+    app_url = app_url.strip()
+    if not app_url:
+        raise ValueError("No app URL configured")
+    parts = urllib.parse.urlsplit(app_url)
     query = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
     query = [(key, value) for key, value in query if key != "orcaProfile"]
     query.append(("orcaProfile", profile_name))
@@ -131,8 +136,11 @@ class _ProfileBridgeHandler(BaseHTTPRequestHandler):
     def _allowed_origin(self):
         plugin = type(self).plugin
         app_url = getattr(plugin, "_app_url", "") if plugin is not None else ""
+        app_url = (app_url or "").strip()
+        if not app_url:
+            return ""
         try:
-            parts = urllib.parse.urlsplit((app_url or DEFAULT_APP_URL).strip())
+            parts = urllib.parse.urlsplit(app_url)
             scheme = (parts.scheme or "http").lower()
             netloc = parts.netloc.lower()
             if scheme == "http" and netloc.endswith(":80"):
@@ -215,6 +223,7 @@ PAGE_HTML = r"""<!doctype html>
   .box { border: 1px solid var(--orca-border, #d8d4ca); border-radius: 8px; padding: 12px; background: rgba(255,255,255,0.45); margin-bottom: 12px; }
   .profile { font-weight: 650; font-size: 14px; word-break: break-word; }
   label { display: block; font-size: 12px; color: var(--orca-muted, #666); margin: 10px 0 4px; }
+  .url-hint { font-size: 12px; color: var(--orca-muted, #666); margin: 4px 0 0; }
   input[type=text] { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--orca-border, #cfcac0); border-radius: 6px; background: var(--orca-bg, #fff); color: var(--orca-fg, #222); }
   input[type=file] { font-size: 12px; max-width: 100%; }
   button { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--orca-accent, #b35b2a); background: var(--orca-accent, #b35b2a); color: var(--orca-accent-fg, #fff); cursor: pointer; font-weight: 600; margin-top: 10px; margin-right: 6px; }
@@ -233,8 +242,9 @@ PAGE_HTML = r"""<!doctype html>
     <button id="sendBtn" type="button" data-i18n="sendBtn">Profil im Hintergrund senden</button>
     <div id="sendStatus" class="status"></div>
     <p data-i18n="info">Solange U1 Farbwerk im Browser geoeffnet ist und die Adresse hier mit der App uebereinstimmt, uebernimmt die App das Profil automatisch im Hintergrund. Die Website wird dabei nicht geoeffnet.</p>
-    <label for="appUrl" data-i18n="appUrl">Adresse von U1 Farbwerk (auch fuer die Hintergrund-Uebergabe)</label>
-    <input id="appUrl" type="text" spellcheck="false" value="http://localhost:80/">
+    <label for="appUrl" data-i18n="appUrl">Adresse der selbstgehosteten U1-Farbwerk-App</label>
+    <input id="appUrl" type="text" spellcheck="false" placeholder="z. B. http://192.168.1.50/" data-i18n-placeholder="appUrlPlaceholder">
+    <p class="url-hint" data-i18n="appUrlHint">Bitte die Adresse der selbstgehosteten U1-Farbwerk-App eintragen.</p>
     <button id="openBtn" class="secondary" type="button" data-i18n="openBtn">Website oeffnen</button>
   </div>
 
@@ -254,7 +264,9 @@ const I18N = {
     noProfile: 'Kein Druckerprofil erkannt',
     sendBtn: 'Profil im Hintergrund senden',
     info: 'Solange U1 Farbwerk im Browser geoeffnet ist und die Adresse hier mit der App uebereinstimmt, uebernimmt die App das Profil automatisch im Hintergrund. Die Website wird dabei nicht geoeffnet.',
-    appUrl: 'Adresse von U1 Farbwerk (auch fuer die Hintergrund-Uebergabe)',
+    appUrl: 'Adresse der selbstgehosteten U1-Farbwerk-App',
+    appUrlPlaceholder: 'z. B. http://192.168.1.50/',
+    appUrlHint: 'Bitte die Adresse der selbstgehosteten U1-Farbwerk-App eintragen (gleiche Adresse wie im Browser).',
     openBtn: 'Website oeffnen',
     patchTitle: 'Bestehende 3MF anpassen',
     patchInfo: 'Schreibt das aktuell gewaehlte Druckerprofil in eine bereits exportierte 3MF. Die Datei wird heruntergeladen und muss danach in OrcaSlicer neu geoeffnet werden.',
@@ -273,7 +285,9 @@ const I18N = {
     noProfile: 'No printer profile detected',
     sendBtn: 'Send profile in background',
     info: 'While U1 Farbwerk is open in the browser and the address here matches the app, the app picks up the profile automatically in the background. The website is not opened.',
-    appUrl: 'U1 Farbwerk address (also used for background sync)',
+    appUrl: 'Address of the self-hosted U1 Farbwerk app',
+    appUrlPlaceholder: 'e.g. http://192.168.1.50/',
+    appUrlHint: 'Please enter the address of the self-hosted U1 Farbwerk app (same address as in the browser).',
     openBtn: 'Open website',
     patchTitle: 'Patch existing 3MF',
     patchInfo: 'Writes the currently selected printer profile into an existing 3MF. The file is downloaded and must then be reopened in OrcaSlicer.',
@@ -307,7 +321,11 @@ function applyLanguage(lang) {
     if (key === 'reading' || key === 'noProfile') return;
     el.textContent = t(key);
   });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+    el.placeholder = t(el.getAttribute('data-i18n-placeholder'));
+  });
   if (!currentProfile) profileEl.textContent = t('reading');
+  updateButtons();
 }
 
 const profileEl = document.getElementById('profile');
@@ -319,7 +337,16 @@ const fileInput = document.getElementById('fileInput');
 const patchStatus = document.getElementById('patchStatus');
 const downloadLink = document.getElementById('downloadLink');
 
+function updateButtons() {
+  const ready = appUrlEl.value.trim().length > 0;
+  sendBtn.disabled = !ready;
+  openBtn.disabled = !ready;
+  sendBtn.title = ready ? '' : t('appUrlHint');
+  openBtn.title = ready ? '' : t('appUrlHint');
+}
+
 function sendSettings() {
+  updateButtons();
   orca.postMessage({ type: 'settings', appUrl: appUrlEl.value });
 }
 
@@ -335,6 +362,7 @@ function openWebsite() {
 
 sendBtn.addEventListener('click', sendProfile);
 openBtn.addEventListener('click', openWebsite);
+appUrlEl.addEventListener('input', updateButtons);
 appUrlEl.addEventListener('change', sendSettings);
 
 orca.onMessage((data) => {
@@ -343,7 +371,8 @@ orca.onMessage((data) => {
     applyLanguage(data.lang || 'en');
     currentProfile = data.name || '';
     profileEl.textContent = currentProfile || t('noProfile');
-    if (data.appUrl) appUrlEl.value = data.appUrl;
+    appUrlEl.value = data.appUrl || '';
+    updateButtons();
     if (data.bridgeError) sendStatus.textContent = t('bridgeError', { err: data.bridgeError });
     else if (data.bridgePort) sendStatus.textContent = t('bridgeActive', { port: data.bridgePort });
   } else if (data.type === 'profile') {
@@ -370,7 +399,7 @@ orca.onMessage((data) => {
       downloadLink.textContent = t('downloadLink', { name: data.name || 'patched.3mf' });
       downloadLink.click();
       patchStatus.textContent = t('patchDone');
-      sendBtn.disabled = false;
+      updateButtons();
     }
   }
 });
@@ -404,12 +433,12 @@ fileInput.addEventListener('change', async () => {
     }
   } catch (err) {
     patchStatus.textContent = t('patchReadError', { err: err });
-    sendBtn.disabled = false;
+    updateButtons();
   }
 });
 
 applyLanguage((navigator.language || 'en').toLowerCase().startsWith('de') ? 'de' : 'en');
-sendSettings();
+updateButtons();
 orca.postMessage({ type: 'ready' });
 </script>
 </body>
@@ -428,7 +457,7 @@ class U1FarbwerkProfilePage(orca.pages.PagesPluginCapabilityBase):
                 saved = {}
         except Exception:
             saved = {}
-        self._app_url = str(saved.get("appUrl") or DEFAULT_APP_URL)
+        self._app_url = str(saved.get("appUrl") or "").strip()
         self._uploads = getattr(self, "_uploads", {})
         self._profile_name = getattr(self, "_profile_name", "")
         self._lang = current_language()
@@ -479,7 +508,7 @@ class U1FarbwerkProfilePage(orca.pages.PagesPluginCapabilityBase):
         return self._profile_name or ""
 
     def _save_settings(self, app_url: str):
-        self._app_url = app_url.strip() or DEFAULT_APP_URL
+        self._app_url = app_url.strip()
         try:
             self.save_config(json.dumps({"appUrl": self._app_url}))
         except Exception:
@@ -490,6 +519,9 @@ class U1FarbwerkProfilePage(orca.pages.PagesPluginCapabilityBase):
 
     def _send_profile(self, name: str = ""):
         self._lang = current_language()
+        if not getattr(self, "_app_url", "").strip():
+            self.post_message({"type": "send-status", "message": self._t("no_app_url")})
+            return
         profile = (name or self._refresh_profile() or self._profile_name or "").strip()
         if not profile:
             self.post_message({"type": "send-status", "message": self._t("no_profile")})
@@ -516,11 +548,14 @@ class U1FarbwerkProfilePage(orca.pages.PagesPluginCapabilityBase):
                     "bridgeError": getattr(self, "_bridge_error", ""),
                 })
             elif kind == "settings":
-                self._save_settings(str(data.get("appUrl") or DEFAULT_APP_URL))
+                self._save_settings(str(data.get("appUrl") or ""))
             elif kind == "send":
                 self._send_profile(str(data.get("name") or ""))
             elif kind == "open":
-                app_url = str(data.get("appUrl") or self._app_url or DEFAULT_APP_URL).strip()
+                app_url = str(data.get("appUrl") or self._app_url or "").strip()
+                if not app_url:
+                    self.post_message({"type": "send-status", "message": self._t("no_app_url")})
+                    return
                 self._save_settings(app_url)
                 try:
                     webbrowser.open(app_url)
@@ -543,7 +578,10 @@ class U1FarbwerkProfilePage(orca.pages.PagesPluginCapabilityBase):
             name = self._refresh_profile()
             self.post_message({"type": "profile", "name": name})
             if event == kinds.PresetSelected and name:
-                self.post_message({"type": "send-status", "message": self._t("send_done", name=name)})
+                if getattr(self, "_app_url", "").strip():
+                    self.post_message({"type": "send-status", "message": self._t("send_done", name=name)})
+                else:
+                    self.post_message({"type": "send-status", "message": self._t("no_app_url")})
         except Exception:
             pass
 
