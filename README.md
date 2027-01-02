@@ -4,13 +4,15 @@
 
 ## Screenshots
 
-![U1 Farbwerk mit Beaker.3mf und Mischpalette](docs/screenshots/workspace.png)
+![U1 Farbwerk mit Demo-Projekt und Farbzuordnung](docs/screenshots/workspace.png)
 
-*Beaker.3mf aus MakerWorld mit Farbzuordnung und Mischpalette · Beaker.3mf from MakerWorld with colour assignment and mixed-colour palette*
+*Demo-Projekt mit Farbzuordnung in der breiten Arbeitsansicht · Demo project with colour assignment in the wide workspace view*
 
 ![U1 Farbwerk Ergebnisansicht](docs/screenshots/result.png)
 
 *Fertiges U1-Projekt zum Herunterladen · Finished U1 project ready to download*
+
+*Die Screenshots werden bei UI-Änderungen auf `main` automatisch per GitHub Actions aktualisiert. · The screenshots are refreshed automatically by GitHub Actions when UI changes reach `main`.*
 
 ## Deutsch
 
@@ -161,6 +163,7 @@ Unter `public/u1-configs/` liegen die vier homogenen U1-Standardprofile aus Orca
 - Three.js für Vorschau und Projektminiaturen
 - fflate für 3MF-Archive
 - Web Worker für 3MF-Parsing, Vorschau-Geometrie und Platten-Berechnungen
+- Playwright + GitHub Actions aktualisieren die README-Screenshots automatisch bei UI-Änderungen
 - OrcaSlicer-2.5.5-Profile für den Snapmaker U1
 
 Keine Verbindung zu Bambu Lab, MakerWorld, Snapmaker oder OrcaSlicer; die Namen werden nur zur Beschreibung der Kompatibilität genannt.
@@ -313,6 +316,8 @@ Direct querying only works if the browser is allowed to reach the printer on the
 - Vite, React, TypeScript
 - Three.js for preview and project thumbnails
 - fflate for 3MF archives
+- Web Worker for 3MF parsing, preview geometry and plate calculations
+- Playwright + GitHub Actions automatically refresh the README screenshots on UI changes
 - OrcaSlicer 2.5.5 profiles for the Snapmaker U1
 
 No affiliation with Bambu Lab, MakerWorld, Snapmaker or OrcaSlicer; the names are only mentioned to describe compatibility.
