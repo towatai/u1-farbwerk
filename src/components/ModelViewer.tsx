@@ -57,23 +57,56 @@ function makeBed(): THREE.Group {
   return group;
 }
 
+function disposeObject(root: THREE.Object3D): void {
+  root.traverse((object) => {
+    const mesh = object as THREE.Mesh;
+    if (mesh.geometry) mesh.geometry.dispose();
+    const material = (mesh as unknown as { material?: THREE.Material | THREE.Material[] }).material;
+    if (Array.isArray(material)) material.forEach((entry) => entry.dispose());
+    else if (material) material.dispose();
+  });
+}
+
 interface SavedView {
   key: string | number;
   position: [number, number, number];
   target: [number, number, number];
 }
 
+interface ViewerRuntime {
+  renderer: THREE.WebGLRenderer;
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  controls: OrbitControls;
+  mount: HTMLDivElement;
+  observer: ResizeObserver;
+  mesh: THREE.Mesh | null;
+  geometry: THREE.BufferGeometry | null;
+  material: THREE.MeshStandardMaterial;
+  lastPositions: Float32Array | null;
+  renderRequested: boolean;
+  raf: number;
+}
+
 export function ModelViewer({ data, resetKey }: Props) {
   const { t } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
   const mountRef = useRef<HTMLDivElement>(null);
+  const runtimeRef = useRef<ViewerRuntime | null>(null);
   const resetRef = useRef<(() => void) | null>(null);
-  // Re-colouring the model rebuilds the mesh. Keep the camera where the user
-  // left it; only a different plate or an explicit reset restores the default view.
   const viewRef = useRef<SavedView | null>(null);
+  const dataRef = useRef<PlateRenderData | null>(data);
+  dataRef.current = data;
+  const resetKeyRef = useRef<string | number>(resetKey);
+  resetKeyRef.current = resetKey;
+  const lastKeyRef = useRef<string | number>(resetKey);
+  const hasData = Boolean(data);
 
+  // Create the WebGL renderer/scene once per mounted viewer, not on every recolour.
   useEffect(() => {
     const mount = mountRef.current;
-    if (!mount || !data) {
+    if (!mount || !hasData) {
       resetRef.current = null;
       return;
     }
@@ -86,7 +119,7 @@ export function ModelViewer({ data, resetKey }: Props) {
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.domElement.className = 'viewer-canvas';
-    renderer.domElement.setAttribute('aria-label', t('viewer.canvasAria'));
+    renderer.domElement.setAttribute('aria-label', tRef.current('viewer.canvasAria'));
     renderer.domElement.setAttribute('role', 'img');
     mount.appendChild(renderer.domElement);
 
@@ -94,8 +127,7 @@ export function ModelViewer({ data, resetKey }: Props) {
     const camera = new THREE.PerspectiveCamera(32, 1, 0.5, 4000);
     camera.up.set(0, 0, 1);
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.085;
+    controls.enableDamping = false;
     controls.minDistance = 40;
     controls.maxDistance = 1700;
     controls.maxPolarAngle = Math.PI * 0.49;
@@ -107,71 +139,89 @@ export function ModelViewer({ data, resetKey }: Props) {
     const fill = new THREE.DirectionalLight(0xffe3c4, 0.9);
     fill.position.set(260, 150, 120);
     scene.add(fill);
-    scene.add(makeBed());
+    const bed = makeBed();
+    scene.add(bed);
 
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
-    geometry.setAttribute('color', new THREE.BufferAttribute(data.colors, 3));
-    geometry.computeVertexNormals();
     const material = new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.66,
       metalness: 0.02,
       side: THREE.DoubleSide,
     });
-    const mesh = new THREE.Mesh(geometry, material);
-    scene.add(mesh);
 
-    const center = data.bbox
-      ? new THREE.Vector3(
-          (data.bbox.min[0] + data.bbox.max[0]) / 2,
-          (data.bbox.min[1] + data.bbox.max[1]) / 2,
-          (data.bbox.min[2] + data.bbox.max[2]) / 2,
-        )
-      : new THREE.Vector3(U1_BED.centerX, U1_BED.centerY, 20);
-    const bedCenter = new THREE.Vector3(U1_BED.centerX, U1_BED.centerY, 20);
-    const target = center.clone().lerp(bedCenter, 0.36);
-    target.z = data.bbox ? Math.max(6, (data.bbox.min[2] + data.bbox.max[2]) / 2) : 20;
+    const runtime: ViewerRuntime = {
+      renderer,
+      scene,
+      camera,
+      controls,
+      mount,
+      observer: null as unknown as ResizeObserver,
+      mesh: null,
+      geometry: null,
+      material,
+      lastPositions: null,
+      renderRequested: false,
+      raf: 0,
+    };
+    runtimeRef.current = runtime;
 
-    const frame = () => {
+    const render = () => {
+      runtime.renderRequested = false;
+      renderer.render(scene, camera);
+    };
+    const requestRender = () => {
+      if (runtime.renderRequested) return;
+      runtime.renderRequested = true;
+      runtime.raf = requestAnimationFrame(render);
+    };
+    const onControlsChange = () => {
+      requestRender();
+      viewRef.current = {
+        key: lastKeyRef.current,
+        position: camera.position.toArray() as [number, number, number],
+        target: controls.target.toArray() as [number, number, number],
+      };
+    };
+    controls.addEventListener('change', onControlsChange);
+
+    const frame = (fitData: PlateRenderData | null) => {
+      const bbox = fitData?.bbox;
+      const center = bbox
+        ? new THREE.Vector3(
+            (bbox.min[0] + bbox.max[0]) / 2,
+            (bbox.min[1] + bbox.max[1]) / 2,
+            (bbox.min[2] + bbox.max[2]) / 2,
+          )
+        : new THREE.Vector3(U1_BED.centerX, U1_BED.centerY, 20);
+      const bedCenter = new THREE.Vector3(U1_BED.centerX, U1_BED.centerY, 20);
+      const target = center.clone().lerp(bedCenter, 0.36);
+      target.z = bbox ? Math.max(6, (bbox.min[2] + bbox.max[2]) / 2) : 20;
       const aspect = Math.max(0.4, mount.clientWidth / Math.max(1, mount.clientHeight));
       camera.aspect = aspect;
       camera.updateProjectionMatrix();
-      const span = data.bbox
+      const span = bbox
         ? Math.max(
-            data.bbox.max[0] - data.bbox.min[0],
-            data.bbox.max[1] - data.bbox.min[1],
-            data.bbox.max[2] - data.bbox.min[2],
+            bbox.max[0] - bbox.min[0],
+            bbox.max[1] - bbox.min[1],
+            bbox.max[2] - bbox.min[2],
             46,
           )
         : 160;
       const fit = Math.max(span * 1.95, 125);
-      if (camera.aspect < 1) {
+      if (aspect < 1) {
         camera.position.set(target.x + fit * 0.72, target.y - fit * 0.95, target.z + fit * 0.74);
       } else {
         camera.position.set(target.x + fit * 0.58, target.y - fit * 0.88, target.z + fit * 0.68);
       }
       controls.target.copy(target);
       controls.update();
+      requestRender();
     };
 
-    const render = () => renderer.render(scene, camera);
-    const onControls = () => render();
-    controls.addEventListener('change', onControls);
     resetRef.current = () => {
-      frame();
+      frame(dataRef.current);
       render();
     };
-
-    const savedView = viewRef.current;
-    const keepView = savedView !== null && savedView.key === resetKey;
-    if (keepView) {
-      camera.position.set(...savedView.position);
-      controls.target.set(...savedView.target);
-      camera.aspect = Math.max(0.4, mount.clientWidth / Math.max(1, mount.clientHeight));
-      camera.updateProjectionMatrix();
-      controls.update();
-    }
 
     const resize = () => {
       const width = Math.max(1, mount.clientWidth);
@@ -179,36 +229,93 @@ export function ModelViewer({ data, resetKey }: Props) {
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
-      render();
+      requestRender();
     };
     const observer = new ResizeObserver(resize);
     observer.observe(mount);
-    let raf = 0;
-    const loop = () => {
-      controls.update();
-      raf = requestAnimationFrame(loop);
-    };
-    if (!keepView) frame();
+    runtime.observer = observer;
+
+    // Put the initial camera in place; the data effect fills in the geometry.
+    frame(dataRef.current);
     resize();
-    raf = requestAnimationFrame(loop);
+    lastKeyRef.current = resetKeyRef.current;
+    render();
 
     return () => {
-      viewRef.current = {
-        key: resetKey,
-        position: camera.position.toArray() as [number, number, number],
-        target: controls.target.toArray() as [number, number, number],
-      };
-      cancelAnimationFrame(raf);
+      cancelAnimationFrame(runtime.raf);
+      controls.removeEventListener('change', onControlsChange);
       observer.disconnect();
-      controls.removeEventListener('change', onControls);
       controls.dispose();
-      geometry.dispose();
+      if (runtime.geometry) runtime.geometry.dispose();
       material.dispose();
+      disposeObject(bed);
       renderer.dispose();
+      renderer.forceContextLoss();
       renderer.domElement.remove();
+      runtimeRef.current = null;
       resetRef.current = null;
     };
-  }, [data, resetKey, t]);
+  }, [hasData]);
+
+  // Update geometry or only the colour attribute on data changes.
+  useEffect(() => {
+    const runtime = runtimeRef.current;
+    if (!runtime || !data) return;
+    const { scene, camera, controls, renderer, material } = runtime;
+    const requestRender = () => {
+      if (runtime.renderRequested) return;
+      runtime.renderRequested = true;
+      runtime.raf = requestAnimationFrame(() => {
+        runtime.renderRequested = false;
+        renderer.render(scene, camera);
+      });
+    };
+
+    if (runtime.mesh && runtime.lastPositions === data.positions && runtime.geometry) {
+      const existing = runtime.geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
+      if (existing && (existing.array as Float32Array).length === data.colors.length) {
+        (existing.array as Float32Array).set(data.colors);
+        existing.needsUpdate = true;
+      } else {
+        runtime.geometry.setAttribute('color', new THREE.BufferAttribute(data.colors, 3));
+      }
+    } else {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
+      geometry.setAttribute('color', new THREE.BufferAttribute(data.colors, 3));
+      geometry.computeVertexNormals();
+      if (runtime.mesh && runtime.geometry) {
+        runtime.geometry.dispose();
+        runtime.mesh.geometry = geometry;
+      } else {
+        const mesh = new THREE.Mesh(geometry, material);
+        runtime.mesh = mesh;
+        scene.add(mesh);
+      }
+      runtime.geometry = geometry;
+      runtime.lastPositions = data.positions;
+    }
+
+    if (lastKeyRef.current !== resetKey) {
+      lastKeyRef.current = resetKey;
+      const savedView = viewRef.current;
+      if (savedView && savedView.key === resetKey) {
+        camera.position.set(...savedView.position);
+        controls.target.set(...savedView.target);
+        camera.aspect = Math.max(0.4, runtime.mount.clientWidth / Math.max(1, runtime.mount.clientHeight));
+        camera.updateProjectionMatrix();
+        controls.update();
+      } else {
+        resetRef.current?.();
+      }
+    }
+    requestRender();
+  }, [data, resetKey]);
+
+  useEffect(() => {
+    const runtime = runtimeRef.current;
+    if (runtime) runtime.renderer.domElement.setAttribute('aria-label', t('viewer.canvasAria'));
+  }, [t]);
 
   return (
     <div className="viewer-shell">

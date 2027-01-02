@@ -6,7 +6,7 @@
 set -euo pipefail
 
 CTID="${CTID:-}"
-HOSTNAME="${HOSTNAME:-u1-farbwerk}"
+CT_HOSTNAME="${CT_HOSTNAME:-u1-farbwerk}"
 CORES="${CORES:-1}"
 MEMORY="${MEMORY:-256}"
 DISK_GB="${DISK_GB:-2}"
@@ -43,7 +43,7 @@ EOF
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --ctid) CTID="$2"; shift 2 ;;
-    --hostname) HOSTNAME="$2"; shift 2 ;;
+    --hostname) CT_HOSTNAME="$2"; shift 2 ;;
     --ip) NET_IP="$2"; shift 2 ;;
     --storage) STORAGE="$2"; shift 2 ;;
     --bridge) BRIDGE="$2"; shift 2 ;;
@@ -57,6 +57,15 @@ while [[ $# -gt 0 ]]; do
     *) echo "Unknown option: $1" >&2; usage; exit 1 ;;
   esac
 done
+
+if [[ ! "$GITHUB_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+  echo "Invalid GitHub repository: $GITHUB_REPO (expected OWNER/NAME)" >&2
+  exit 1
+fi
+if [[ "$RELEASE" != "latest" && ! "$RELEASE" =~ ^[A-Za-z0-9._-]+$ ]]; then
+  echo "Invalid release tag: $RELEASE" >&2
+  exit 1
+fi
 
 if [[ "$(id -u)" -ne 0 ]]; then
   echo "Please run this script as root on the Proxmox VE host." >&2
@@ -109,8 +118,11 @@ if [[ -z "$TEMPLATE" ]]; then
   exit 1
 fi
 
-ARCHIVE_PATH="/var/lib/vz/template/cache/$TEMPLATE"
-if [[ ! -f "$ARCHIVE_PATH" ]]; then
+ARCHIVE_PATH=""
+if command -v pvesm >/dev/null 2>&1; then
+  ARCHIVE_PATH="$(pvesm path "$TEMPLATE_STORE:vztmpl/$TEMPLATE" 2>/dev/null || true)"
+fi
+if [[ -z "$ARCHIVE_PATH" || ! -f "$ARCHIVE_PATH" ]]; then
   echo "Downloading $TEMPLATE..."
   pveam download "$TEMPLATE_STORE" "$TEMPLATE"
 fi
@@ -126,16 +138,16 @@ else
 fi
 
 echo "Downloading U1 Farbwerk ($RELEASE) from GitHub..."
-curl -fsSL "$RELEASE_URL/$ASSET" -o "$TMP_DIR/$ASSET"
-curl -fsSL "$RELEASE_URL/$ASSET.sha256" -o "$TMP_DIR/$ASSET.sha256"
+curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 "$RELEASE_URL/$ASSET" -o "$TMP_DIR/$ASSET"
+curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 "$RELEASE_URL/$ASSET.sha256" -o "$TMP_DIR/$ASSET.sha256"
 (
   cd "$TMP_DIR"
   sha256sum -c "$ASSET.sha256"
 )
 
-echo "Creating container $CTID ($HOSTNAME)..."
+echo "Creating container $CTID ($CT_HOSTNAME)..."
 pct create "$CTID" "$TEMPLATE_STORE:vztmpl/$TEMPLATE" \
-  --hostname "$HOSTNAME" \
+  --hostname "$CT_HOSTNAME" \
   --ostype debian \
   --arch amd64 \
   --cores "$CORES" \
@@ -163,7 +175,7 @@ pct exec "$CTID" -- mkdir -p /var/www/u1-farbwerk
 # pct exec does not reliably forward stdin non-interactively, so push the
 # archive with pct and unpack it inside the container.
 pct push "$CTID" "$TMP_DIR/$ASSET" "/tmp/$ASSET"
-pct exec "$CTID" -- tar -C /var/www/u1-farbwerk -xzf "/tmp/$ASSET"
+pct exec "$CTID" -- tar -C /var/www/u1-farbwerk --no-same-owner --no-same-permissions -xzf "/tmp/$ASSET"
 pct exec "$CTID" -- rm -f "/tmp/$ASSET"
 
 echo "Writing nginx configuration..."
@@ -188,7 +200,7 @@ server {
     add_header X-Frame-Options "DENY" always;
     add_header Referrer-Policy "no-referrer" always;
     add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), usb=()" always;
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' http: https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' http: https:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
 
     location /assets/ {
         expires 30d;
@@ -197,7 +209,7 @@ server {
         add_header X-Frame-Options "DENY" always;
         add_header Referrer-Policy "no-referrer" always;
         add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), usb=()" always;
-        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' http: https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'" always;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' http: https:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
     }
 
     location /u1-configs/ {
@@ -207,7 +219,7 @@ server {
         add_header X-Frame-Options "DENY" always;
         add_header Referrer-Policy "no-referrer" always;
         add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), usb=()" always;
-        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' http: https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'" always;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' http: https:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
     }
 
     location / {
@@ -221,13 +233,16 @@ pct exec "$CTID" -- systemctl reload nginx || pct exec "$CTID" -- systemctl rest
 
 echo "Installing the update command..."
 TMP_UPDATE="$TMP_DIR/update"
-cat > "$TMP_UPDATE" <<'UPDATER'
+{
+  cat <<'UPDATER'
 #!/usr/bin/env bash
 # Updates the U1 Farbwerk files in this container from a GitHub release.
 # Usage: update [RELEASE_TAG]   (default: latest)
 set -euo pipefail
 
-REPO="@REPO@"
+UPDATER
+  printf 'REPO=%q\n' "$GITHUB_REPO"
+  cat <<'UPDATER'
 ASSET="u1-farbwerk-dist.tar.gz"
 WEBROOT="/var/www/u1-farbwerk"
 RELEASE="${1:-latest}"
@@ -247,6 +262,11 @@ EOF
     exit 0
     ;;
 esac
+
+if [[ "$RELEASE" != "latest" && ! "$RELEASE" =~ ^[A-Za-z0-9._-]+$ ]]; then
+  echo "Invalid release tag: $RELEASE" >&2
+  exit 1
+fi
 
 if [[ "$(id -u)" -ne 0 ]]; then
   echo "Please run update as root." >&2
@@ -269,23 +289,36 @@ fi
 TMP_DIR="$(mktemp -d)"
 STAGE="${WEBROOT}.new"
 OLD="${WEBROOT}.old"
+INSTALLED=0
 
-cleanup_stage() {
-  rm -rf "$STAGE" "$OLD"
+cleanup() {
+  local status=$?
+  trap - EXIT
+  if [[ "$INSTALLED" -ne 1 ]]; then
+    if [[ -d "$OLD" && ! -e "$WEBROOT" ]]; then
+      echo "Restoring the previous app files..." >&2
+      mv "$OLD" "$WEBROOT" || true
+    fi
+  fi
+  rm -rf "$STAGE" "$TMP_DIR"
+  if [[ "$INSTALLED" -eq 1 ]]; then
+    rm -rf "$OLD"
+  fi
+  exit "$status"
 }
-trap 'cleanup_stage; rm -rf "$TMP_DIR"' EXIT
+trap cleanup EXIT
 
 echo "Downloading U1 Farbwerk ($RELEASE) from GitHub..."
-curl -fsSL "$RELEASE_URL/$ASSET" -o "$TMP_DIR/$ASSET"
-curl -fsSL "$RELEASE_URL/$ASSET.sha256" -o "$TMP_DIR/$ASSET.sha256"
+curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 "$RELEASE_URL/$ASSET" -o "$TMP_DIR/$ASSET"
+curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 "$RELEASE_URL/$ASSET.sha256" -o "$TMP_DIR/$ASSET.sha256"
 (
   cd "$TMP_DIR"
   sha256sum -c "$ASSET.sha256"
 )
 
-rm -rf "$STAGE" "$OLD"
+rm -rf "$STAGE"
 mkdir -p "$STAGE"
-tar -C "$STAGE" -xzf "$TMP_DIR/$ASSET"
+tar -C "$STAGE" --no-same-owner --no-same-permissions -xzf "$TMP_DIR/$ASSET"
 if [[ ! -f "$STAGE/index.html" ]]; then
   echo "The downloaded archive does not contain index.html. Nothing changed." >&2
   exit 1
@@ -293,9 +326,17 @@ fi
 
 echo "Replacing the app files..."
 if [[ -d "$WEBROOT" ]]; then
+  rm -rf "$OLD"
   mv "$WEBROOT" "$OLD"
 fi
-mv "$STAGE" "$WEBROOT"
+if ! mv "$STAGE" "$WEBROOT"; then
+  echo "Installing the new files failed, restoring the previous version." >&2
+  if [[ -d "$OLD" && ! -e "$WEBROOT" ]]; then
+    mv "$OLD" "$WEBROOT" || true
+  fi
+  exit 1
+fi
+INSTALLED=1
 rm -rf "$OLD"
 
 if command -v nginx >/dev/null 2>&1 && nginx -t >/dev/null 2>&1; then
@@ -304,7 +345,7 @@ fi
 
 echo "U1 Farbwerk updated to $RELEASE."
 UPDATER
-sed -i "s|@REPO@|$GITHUB_REPO|g" "$TMP_UPDATE"
+} > "$TMP_UPDATE"
 # Install into /usr/bin so it is on PATH even in containers that do not
 # include /usr/local/bin.
 pct push "$CTID" "$TMP_UPDATE" /usr/bin/update

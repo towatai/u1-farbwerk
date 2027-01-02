@@ -10,13 +10,13 @@
 
 const MAX_DEPTH = 48;
 const MAX_EXTENSIONS = 32;
+const SCAN_CACHE_LIMIT = 4096;
+const EXPAND_CACHE_LIMIT = 1024;
 
 export interface PaintScan {
   valid: boolean;
   /** Number of leaves per filament (1-based, index 0 = inherited). */
   counts: Map<number, number>;
-  /** First explicitly painted filament, or 0 when the face inherits. */
-  firstPainted: number;
 }
 
 function hexValue(code: number): number {
@@ -26,10 +26,26 @@ function hexValue(code: number): number {
   return -1;
 }
 
+const scanCache = new Map<string, PaintScan>();
+const expandCache = new Map<string, PaintPiece[] | null>();
+
+function remember<K, V>(cache: Map<K, V>, key: K, value: V, limit: number): V {
+  if (cache.size >= limit) {
+    const first = cache.keys().next().value;
+    if (first !== undefined) cache.delete(first);
+  }
+  cache.set(key, value);
+  return value;
+}
+
 export function scanPaintCode(code: string): PaintScan {
+  if (code.length > 2048) {
+    return { valid: false, counts: new Map() };
+  }
+  const cached = scanCache.get(code);
+  if (cached) return cached;
   let at = code.length - 1;
   const counts = new Map<number, number>();
-  let firstPainted = 0;
   let valid = true;
 
   const next = (): number => {
@@ -66,7 +82,6 @@ export function scanPaintCode(code: string): PaintScan {
         filament = chained * 15 + digit + 3;
       }
       counts.set(filament, (counts.get(filament) ?? 0) + 1);
-      if (filament > 0 && firstPainted === 0) firstPainted = filament;
       return;
     }
     if (depth >= MAX_DEPTH) {
@@ -78,7 +93,7 @@ export function scanPaintCode(code: string): PaintScan {
 
   walk(0);
   if (at >= 0) valid = false;
-  return { valid, counts, firstPainted };
+  return remember(scanCache, code, { valid, counts }, SCAN_CACHE_LIMIT);
 }
 
 function pushLeaf(out: number[], filament: number): void {
@@ -108,9 +123,14 @@ function pushLeaf(out: number[], filament: number): void {
 /**
  * Rewrites every painted leaf through `mapping` (source filament number,
  * 1-based, to target filament number, 1-based). Inherited leaves stay
- * inherited. Returns null when the tree cannot be decoded safely.
+ * inherited. Unresolved references are mapped to `fallbackFilament` (default
+ * 1) so exported projects never contain out-of-range filament numbers.
  */
-export function remapPaintCode(code: string, mapping: readonly number[]): string | null {
+export function remapPaintCode(
+  code: string,
+  mapping: readonly number[],
+  fallbackFilament = 1,
+): string | null {
   const traversal: number[] = [];
   let at = code.length - 1;
   let valid = true;
@@ -152,9 +172,7 @@ export function remapPaintCode(code: string, mapping: readonly number[]): string
         pushLeaf(traversal, 0);
       } else {
         const target = mapping[filament - 1];
-        // An unknown source filament stays untouched, which is safer than
-        // silently painting it with another toolhead.
-        pushLeaf(traversal, Number.isInteger(target) && target > 0 ? target : filament);
+        pushLeaf(traversal, Number.isInteger(target) && target > 0 ? target : Math.max(1, fallbackFilament));
       }
       return;
     }
@@ -206,7 +224,9 @@ function midpoint(a: Bary, b: Bary): Bary {
  * source-face color.
  */
 export function expandPaintCode(code: string, maxPieces = MAX_PIECES): PaintPiece[] | null {
-  if (!code) return null;
+  if (!code || code.length > 2048) return null;
+  const cacheKey = `${maxPieces}:${code}`;
+  if (expandCache.has(cacheKey)) return expandCache.get(cacheKey) ?? null;
   let at = code.length - 1;
   let valid = true;
   const pieces: PaintPiece[] = [];
@@ -292,5 +312,5 @@ export function expandPaintCode(code: string, maxPieces = MAX_PIECES): PaintPiec
     0,
   );
   if (at >= 0) valid = false;
-  return valid ? pieces : null;
+  return remember(expandCache, cacheKey, valid ? pieces : null, EXPAND_CACHE_LIMIT);
 }

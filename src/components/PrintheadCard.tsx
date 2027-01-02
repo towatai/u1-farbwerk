@@ -32,7 +32,6 @@ export function PrintheadCard({
   const assignedUsed = assigned.filter((source) => source.used);
   const sourceMaterials = Array.from(new Set(assignedUsed.map((source) => source.material)));
   const mismatch = sourceMaterials.length > 0 && sourceMaterials.some((material) => material !== head.material);
-  const materialDiffers = sourceMaterials.length > 0 && sourceMaterials.some((material) => material !== head.material);
 
   return (
     <article
@@ -123,7 +122,7 @@ export function PrintheadCard({
         <p className="head-mismatch">
           <AlertTriangle size={13} aria-hidden="true" />
           <span>
-            {t(materialDiffers ? 'head.mismatchDifferent' : 'head.mismatchSame', {
+            {t('head.mismatchDifferent', {
               materials: sourceMaterials.join(' / '),
               material: head.material,
             })}

@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Palette, X } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { Translate } from '../i18n/messages';
+import type { FavoriteMix } from '../lib/assignment';
 import { readableTextOn } from '../lib/colors';
 import type { MixedComponent, MixedPaletteEntry } from '../lib/mixing';
 import type { SourceFilament, TargetHead } from '../lib/threeMf';
@@ -13,9 +14,12 @@ interface Props {
   heads: TargetHead[];
   mixedPalette?: MixedPaletteEntry[];
   disabledHeads?: number[];
-  onAssign: (target: number) => void;
-  onAssignMix?: (components: MixedComponent[]) => void;
-  onRemove?: () => void;
+  favorites?: FavoriteMix[];
+  onAssign: (target: number, sourceIndex: number) => void;
+  onAssignMix?: (components: MixedComponent[], sourceIndex: number) => void;
+  onSaveFavorite?: (components: MixedComponent[]) => void;
+  onRemoveFavorite?: (key: string) => void;
+  onRemove?: (sourceIndex: number) => void;
 }
 
 function usageLabel(source: SourceFilament, t: Translate, numberLocale: string): string {
@@ -37,20 +41,23 @@ function usageLabel(source: SourceFilament, t: Translate, numberLocale: string):
   return parts.length ? parts.join(', ') : t('source.unused');
 }
 
-export function SourceRow({
+function SourceRowComponent({
   source,
   target,
   heads,
   mixedPalette = [],
   disabledHeads = [],
+  favorites = [],
   onAssign,
   onAssignMix,
+  onSaveFavorite,
+  onRemoveFavorite,
   onRemove,
 }: Props) {
   const { t, locale } = useI18n();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const numberLocale = locale === 'de' ? 'de-DE' : 'en-US';
-  const selectedMixed = target >= 4 ? mixedPalette[target - 4] : undefined;
+  const selectedMixed = target >= heads.length ? mixedPalette[target - heads.length] : undefined;
   const presentHeads = heads.map((_, index) => index).filter((index) => !disabledHeads.includes(index));
   const canMix =
     Boolean(onAssignMix) &&
@@ -83,7 +90,7 @@ export function SourceRow({
               className={`target-button${active ? ' is-active' : ''}`}
               aria-pressed={active}
               aria-label={t('source.targetAria', { id: source.id, head: headIndex + 1 })}
-              onClick={() => onAssign(headIndex)}
+              onClick={() => onAssign(headIndex, source.index)}
               disabled={disabled}
               title={disabled ? t('source.targetDisabledTitle', { head: headIndex + 1 }) : undefined}
               style={active ? { backgroundColor: bg, color: readableTextOn(bg), borderColor: bg } : undefined}
@@ -124,8 +131,11 @@ export function SourceRow({
           heads={heads}
           disabledHeads={disabledHeads}
           initialComponents={selectedMixed?.available ? selectedMixed.components : undefined}
+          favorites={favorites}
+          onSaveFavorite={onSaveFavorite}
+          onRemoveFavorite={onRemoveFavorite}
           onApply={(components) => {
-            onAssignMix(components);
+            onAssignMix(components, source.index);
             setPaletteOpen(false);
           }}
         />
@@ -134,7 +144,7 @@ export function SourceRow({
         <button
           type="button"
           className="source-remove"
-          onClick={onRemove}
+          onClick={() => onRemove(source.index)}
           aria-label={t('source.removeAria', { id: source.id })}
           title={t('source.removeTitle')}
         >
@@ -144,3 +154,5 @@ export function SourceRow({
     </li>
   );
 }
+
+export const SourceRow = memo(SourceRowComponent);

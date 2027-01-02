@@ -1,19 +1,29 @@
-import { AlertTriangle, ArrowLeft, Download, Info } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Download, ExternalLink, Info } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { byteSizeLabel, type ConversionReport, type TargetHead } from '../lib/threeMf';
+
+export interface OpenInOrcaState {
+  busy: boolean;
+  message: string | null;
+  tone: 'ok' | 'error' | null;
+}
 
 interface Props {
   report: ConversionReport;
   heads: TargetHead[];
   url: string;
   onBack: () => void;
+  onOpenInOrca: () => void;
+  openInOrca: OpenInOrcaState;
+  bridgeAvailable: boolean;
 }
 
-export function ResultPanel({ report, heads, url, onBack }: Props) {
+export function ResultPanel({ report, heads, url, onBack, onOpenInOrca, openInOrca, bridgeAvailable }: Props) {
   const { t } = useI18n();
   const notes = report.warnings.filter(Boolean);
   const plateLabel =
     report.plateIds.length === 1 ? t('common.plateOne') : t('common.plateMany', { count: report.plateIds.length });
+  const isZip = report.outputName.toLowerCase().endsWith('.zip');
   return (
     <section className="side-panel result-panel" aria-labelledby="result-title">
       <div className="result-heading">
@@ -115,6 +125,28 @@ export function ResultPanel({ report, heads, url, onBack }: Props) {
           <Download size={17} aria-hidden="true" />
           <span>{t('result.download')}</span>
         </a>
+        <button
+          type="button"
+          className="button button-quiet button-wide"
+          onClick={onOpenInOrca}
+          disabled={openInOrca.busy || isZip}
+          title={isZip ? t('result.zipOpenNote') : bridgeAvailable ? t('result.openOrcaHint') : t('result.openOrcaUnavailable')}
+        >
+          {openInOrca.busy ? (
+            <span className="spinner" aria-hidden="true" />
+          ) : (
+            <ExternalLink size={16} aria-hidden="true" />
+          )}
+          <span>{openInOrca.busy ? t('result.openOrcaBusy') : t('result.openOrca')}</span>
+        </button>
+        <p className="result-open-hint">
+          {isZip ? `${t('result.openOrcaHint')} ${t('result.zipOpenNote')}` : t('result.openOrcaHint')}
+        </p>
+        {openInOrca.message ? (
+          <p className={`result-open-status${openInOrca.tone === 'error' ? ' is-error' : ''}`} role="status">
+            {openInOrca.message}
+          </p>
+        ) : null}
         <button type="button" className="button button-quiet" onClick={onBack}>
           <ArrowLeft size={15} aria-hidden="true" />
           <span>{t('result.back')}</span>

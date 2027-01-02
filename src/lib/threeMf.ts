@@ -1,4 +1,4 @@
-import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zip } from 'fflate';
 import { translator, type Locale } from '../i18n/messages';
 import {
   FALLBACK_COLOR,
@@ -9,9 +9,26 @@ import {
   type TargetMaterial,
 } from './colors';
 import { remapPaintCode, scanPaintCode } from './paint';
+import {
+  decodeEntities,
+  forEachElement,
+  forEachOpenTag,
+  parseAttrs,
+  type XmlElement,
+} from './xml';
 
 export const U1_BED = { width: 270, depth: 270, height: 270.05, centerX: 135.5, centerY: 136 };
 export const ORCA_TARGET = '2.5.5';
+
+export const MAX_SOURCE_FILAMENTS = 256;
+export const MAX_PROJECT_BYTES = 320 * 1024 * 1024;
+const MAX_ZIP_ENTRIES = 2048;
+const MAX_ENTRY_UNCOMPRESSED = 128 * 1024 * 1024;
+const MAX_TOTAL_UNCOMPRESSED = 512 * 1024 * 1024;
+const MAX_COMPRESSION_RATIO = 500;
+const MAX_TRIANGLE_TAGS = 10_000_000;
+const MAX_SETTINGS_ELEMENTS = 250_000;
+const MAX_METADATA_ELEMENTS = 100_000;
 
 export interface SourceUsage {
   paintedTriangles: number;
@@ -63,23 +80,22 @@ export interface PlateInfo {
 export interface ParsedProject {
   fileName: string;
   size: number;
+  /** Non-model archive payloads (textures, relationships, ...). */
   entries: Record<string, Uint8Array>;
   mainPath: string;
   modelFiles: string[];
+  /** Decoded XML text of each model file, cached to avoid repeated decoding. */
+  modelTexts: Record<string, string>;
   projectSettings: Record<string, unknown> | null;
-  projectSettingsText: string | null;
   modelSettingsText: string;
   mainModelText: string;
   filaments: SourceFilament[];
   plates: PlateInfo[];
   objects: SourceObject[];
   sourcePrinter: string;
-  sourceSlicer: string;
-  title: string;
   warnings: string[];
   invalidPaintCount: number;
   totalTriangles: number;
-  hasProjectSettings: boolean;
 }
 
 export interface TargetHead {
@@ -95,10 +111,10 @@ export interface MixedTarget {
 }
 
 export interface ConversionOptions {
-  /** Source index -> target: 0..3 physical heads, 4+ index into mixedTargets, -1 unassigned. */
+  /** Source index -> target: 0..heads-1 physical heads, heads.. mixed targets, -1 unassigned. */
   mapping: number[];
   heads: TargetHead[];
-  /** Mixed filament palette referenced by mapping values >= 4. */
+  /** Mixed filament palette referenced by mapping values >= heads.length. */
   mixedTargets?: MixedTarget[];
   /** Keep a user-defined OrcaSlicer printer profile instead of the bundled stock profile. */
   preservePrinterProfile?: boolean;
@@ -107,6 +123,8 @@ export interface ConversionOptions {
   thumbnails?: Record<number, { light: Uint8Array; dark?: Uint8Array }>;
   /** Original plate ids to export. Omit or leave empty to export every plate. */
   plateIds?: number[];
+  /** Remove creator metadata (designer, title, description, ...) from the root model. */
+  stripCreatorMetadata?: boolean;
 }
 
 export interface ConversionReport {
@@ -127,7 +145,7 @@ export interface ConversionReport {
 }
 
 export class ThreeMfError extends Error {
-  code: 'not_zip' | 'no_model' | 'no_settings' | 'bad_settings';
+  code: 'not_zip' | 'no_model' | 'no_settings' | 'bad_settings' | 'too_large';
   constructor(code: ThreeMfError['code'], message: string) {
     super(message);
     this.name = 'ThreeMfError';
@@ -147,142 +165,201 @@ function asArray(value: unknown): unknown[] {
   return Array.isArray(value) ? value : value == null ? [] : [value];
 }
 
-function parseAttrs(tag: string): Record<string, string> {
-  const attrs: Record<string, string> = {};
-  const re = /([A-Za-z_][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
-  for (const match of tag.matchAll(re)) {
-    attrs[match[1]] = match[2] ?? match[3] ?? '';
-  }
-  return attrs;
-}
-
-function decodeEntities(value: string): string {
-  return value
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, n: string) => String.fromCodePoint(parseInt(n, 16)))
-    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(parseInt(n, 10)))
-    .replace(/&amp;/g, '&');
+function parseExtruderNumber(value: unknown): number {
+  const n = Math.floor(Number(value ?? 0));
+  if (!Number.isFinite(n) || n <= 0 || n > MAX_SOURCE_FILAMENTS) return 0;
+  return n;
 }
 
 function metadataMap(xml: string): Record<string, string> {
   const map: Record<string, string> = {};
-  const re = /<metadata\b([^>]*?)(?:\/>|>([\s\S]*?)<\/metadata>)/g;
-  for (const match of xml.matchAll(re)) {
-    const attrs = parseAttrs(match[1]);
-    const key = attrs.key;
-    if (!key) continue;
-    let value = attrs.value;
-    if (value === undefined && match[2] !== undefined) {
-      const inner = match[2].match(/<metadata_value\b[^>]*>([\s\S]*?)<\/metadata_value>/);
-      value = inner ? decodeEntities(inner[1]) : '';
-    }
-    map[key] = value ?? '';
-  }
+  forEachElement(
+    xml,
+    'metadata',
+    (element) => {
+      const attrs = parseAttrs(element.attrs);
+      const key = attrs.key ?? attrs.name;
+      if (!key) return;
+      let value = attrs.value;
+      if (value === undefined && element.body) {
+        let inner = '';
+        forEachElement(element.body, 'metadata_value', (valueElement) => {
+          inner = decodeEntities(valueElement.body.trim());
+          return false;
+        }, 1);
+        value = inner;
+      }
+      map[key] = value === undefined ? '' : decodeEntities(value);
+    },
+    MAX_METADATA_ELEMENTS,
+  );
   return map;
 }
 
-function parseObjects(settingsXml: string): SourceObject[] {
+function parseObjects(settingsXml: string, warnings: string[], t: ReturnType<typeof translator>): SourceObject[] {
   const objects: SourceObject[] = [];
-  const objectRe = /<object\b([^>]*)>([\s\S]*?)<\/object>/g;
-  for (const match of settingsXml.matchAll(objectRe)) {
-    const attrs = parseAttrs(match[1]);
-    const id = Number(attrs.id);
-    if (!Number.isFinite(id)) continue;
-    const body = match[2];
-    const parts: SourcePart[] = [];
-    const partRe = /<part\b([^>]*)>([\s\S]*?)<\/part>/g;
-    let bodyWithoutParts = body;
-    for (const partMatch of body.matchAll(partRe)) {
-      const partAttrs = parseAttrs(partMatch[1]);
-      const partId = Number(partAttrs.id);
-      if (!Number.isFinite(partId)) continue;
-      const meta = metadataMap(partMatch[2]);
-      const extruder = Math.max(0, Math.floor(Number(meta.extruder ?? 0) || 0));
-      parts.push({
-        id: partId,
-        name: meta.name ?? '',
-        extruder,
-        effectiveExtruder: extruder,
-        subtype: partAttrs.subtype ?? 'normal_part',
+  const iteration = forEachElement(
+    settingsXml,
+    'object',
+    (element) => {
+      const attrs = parseAttrs(element.attrs);
+      const id = Number(attrs.id);
+      if (!Number.isFinite(id)) return;
+      const parts: SourcePart[] = [];
+      const partRanges: [number, number][] = [];
+      forEachElement(
+        element.body,
+        'part',
+        (partElement) => {
+          const partAttrs = parseAttrs(partElement.attrs);
+          const partId = Number(partAttrs.id);
+          if (!Number.isFinite(partId)) return;
+          const meta = metadataMap(partElement.body);
+          const extruder = parseExtruderNumber(meta.extruder);
+          parts.push({
+            id: partId,
+            name: meta.name ?? '',
+            extruder,
+            effectiveExtruder: extruder,
+            subtype: partAttrs.subtype ?? 'normal_part',
+          });
+          partRanges.push([partElement.start, partElement.end]);
+        },
+        MAX_SETTINGS_ELEMENTS,
+      );
+      let bodyWithoutParts = element.body;
+      if (partRanges.length) {
+        const kept: string[] = [];
+        let cursor = 0;
+        for (const [start, end] of partRanges) {
+          kept.push(bodyWithoutParts.slice(cursor, start));
+          cursor = end;
+        }
+        kept.push(bodyWithoutParts.slice(cursor));
+        bodyWithoutParts = kept.join('');
+      }
+      const topMeta = metadataMap(bodyWithoutParts);
+      const objectExtruder = parseExtruderNumber(topMeta.extruder);
+      for (const part of parts) {
+        if (!part.extruder) part.effectiveExtruder = objectExtruder;
+      }
+      objects.push({
+        id,
+        name: topMeta.name ?? '',
+        extruder: objectExtruder,
+        parts,
       });
-    }
-    bodyWithoutParts = bodyWithoutParts.replace(partRe, '');
-    const topMeta = metadataMap(bodyWithoutParts);
-    const objectExtruder = Math.max(0, Math.floor(Number(topMeta.extruder ?? 0) || 0));
-    for (const part of parts) {
-      if (!part.extruder) part.effectiveExtruder = objectExtruder;
-    }
-    objects.push({
-      id,
-      name: topMeta.name ?? '',
-      extruder: objectExtruder,
-      parts,
-    });
-  }
+    },
+    MAX_SETTINGS_ELEMENTS,
+  );
+  if (iteration.truncated) warnings.push(t('lib.parse.tooManyElements'));
   return objects;
 }
 
-function parsePlates(settingsXml: string, locale: Locale = 'de'): PlateInfo[] {
+function parsePlates(
+  settingsXml: string,
+  locale: Locale,
+  warnings: string[],
+): PlateInfo[] {
   const plates: PlateInfo[] = [];
   const t = translator(locale);
-  const plateRe = /<plate\b[^>]*>([\s\S]*?)<\/plate>/g;
   let order = 0;
-  for (const match of settingsXml.matchAll(plateRe)) {
-    const body = match[1];
-    const meta = metadataMap(body.replace(/<model_instance\b[\s\S]*?<\/model_instance>/g, ''));
-    const id = Number(meta.plater_id ?? ++order);
-    const instances: PlateInstance[] = [];
-    const instanceRe = /<model_instance\b[^>]*>([\s\S]*?)<\/model_instance>/g;
-    for (const instanceMatch of body.matchAll(instanceRe)) {
-      const im = metadataMap(instanceMatch[1]);
-      const objectId = Number(im.object_id);
-      if (!Number.isFinite(objectId)) continue;
-      instances.push({ objectId, instanceId: Number(im.instance_id ?? 0) || 0 });
-    }
-    plates.push({
-      id: Number.isFinite(id) ? id : ++order,
-      name: meta.plater_name || t('lib.plateFallback', { id }),
-      instances,
-      objectIds: instances.map((inst) => inst.objectId),
-    });
-  }
+  const iteration = forEachElement(
+    settingsXml,
+    'plate',
+    (element) => {
+      const nestedRanges: [number, number][] = [];
+      const instances: PlateInstance[] = [];
+      forEachElement(
+        element.body,
+        'model_instance',
+        (instanceElement) => {
+          nestedRanges.push([instanceElement.start, instanceElement.end]);
+          const im = metadataMap(instanceElement.body);
+          const objectId = Number(im.object_id);
+          if (!Number.isFinite(objectId)) return;
+          const instanceId = Math.floor(Number(im.instance_id ?? 0));
+          instances.push({ objectId, instanceId: Number.isFinite(instanceId) ? instanceId : 0 });
+        },
+        MAX_SETTINGS_ELEMENTS,
+      );
+      let bodyWithoutInstances = element.body;
+      if (nestedRanges.length) {
+        const kept: string[] = [];
+        let cursor = 0;
+        for (const [start, end] of nestedRanges) {
+          kept.push(bodyWithoutInstances.slice(cursor, start));
+          cursor = end;
+        }
+        kept.push(bodyWithoutInstances.slice(cursor));
+        bodyWithoutInstances = kept.join('');
+      }
+      const meta = metadataMap(bodyWithoutInstances);
+      const explicit = Number(meta.plater_id);
+      const id = Number.isFinite(explicit) && explicit > 0 ? Math.floor(explicit) : ++order;
+      plates.push({
+        id,
+        name: meta.plater_name || t('lib.plateFallback', { id }),
+        instances,
+        objectIds: instances.map((inst) => inst.objectId),
+      });
+    },
+    MAX_SETTINGS_ELEMENTS,
+  );
+  if (iteration.truncated) warnings.push(t('lib.parse.tooManyElements'));
   return plates;
 }
 
 function documentMetadata(mainXml: string): Record<string, string> {
-  const head = mainXml.slice(0, mainXml.indexOf('<resources'));
+  const resourcesAt = mainXml.indexOf('<resources');
+  const head = resourcesAt >= 0 ? mainXml.slice(0, resourcesAt) : mainXml.slice(0, Math.min(mainXml.length, 2_000_000));
   return metadataMap(head);
 }
 
 function countPaintInXml(
   xml: string,
   painted: Map<number, { triangles: number; leaves: number }>,
-): { triangles: number; invalid: number } {
+): { triangles: number; invalid: number; truncated: boolean } {
   let triangles = 0;
   let invalid = 0;
-  const tagRe = /<triangle\b([^>]*)>/g;
-  for (const match of xml.matchAll(tagRe)) {
-    triangles++;
-    const attrs = parseAttrs(match[1]);
-    const code = attrs.paint_color ?? attrs['slic3rpe:mmu_segmentation'];
-    if (!code) continue;
-    const scan = scanPaintCode(code);
-    if (!scan.valid) {
-      invalid++;
-      continue;
-    }
-    for (const [fil, count] of scan.counts) {
-      if (fil <= 0) continue;
-      const entry = painted.get(fil) ?? { triangles: 0, leaves: 0 };
-      entry.triangles++;
-      entry.leaves += count;
-      painted.set(fil, entry);
-    }
-  }
-  return { triangles, invalid };
+  const iteration = forEachOpenTag(
+    xml,
+    'triangle',
+    (attrText) => {
+      triangles++;
+      if (
+        !attrText.includes('paint_color') &&
+        !attrText.includes('mmu_segmentation')
+      ) {
+        return;
+      }
+      const attrs = parseAttrs(attrText);
+      const code = attrs.paint_color ?? attrs['slic3rpe:mmu_segmentation'];
+      if (!code) return;
+      const scan = scanPaintCode(code);
+      if (!scan.valid) {
+        invalid++;
+        return;
+      }
+      let counted = false;
+      for (const [fil, count] of scan.counts) {
+        if (fil <= 0) continue;
+        if (fil > MAX_SOURCE_FILAMENTS) {
+          invalid++;
+          counted = true;
+          break;
+        }
+        counted = true;
+        const entry = painted.get(fil) ?? { triangles: 0, leaves: 0 };
+        entry.triangles++;
+        entry.leaves += count;
+        painted.set(fil, entry);
+      }
+      void counted;
+    },
+    MAX_TRIANGLE_TAGS,
+  );
+  return { triangles, invalid, truncated: iteration.truncated };
 }
 
 /**
@@ -291,12 +368,44 @@ function countPaintInXml(
  */
 export function parseProject(bytes: Uint8Array, fileName: string, locale: Locale = 'de'): ParsedProject {
   const t = translator(locale);
+  if (bytes.byteLength > MAX_PROJECT_BYTES) {
+    throw new ThreeMfError('too_large', t('lib.parse.tooLarge'));
+  }
   let entries: Record<string, Uint8Array>;
+  let budgetExceeded = false;
+  let entryCount = 0;
+  let totalUncompressed = 0;
   try {
-    entries = unzipSync(bytes);
+    entries = unzipSync(bytes, {
+      filter: (file) => {
+        entryCount++;
+        if (entryCount > MAX_ZIP_ENTRIES) {
+          budgetExceeded = true;
+          return false;
+        }
+        const original = file.originalSize;
+        const compressed = file.size;
+        if (!Number.isFinite(original) || original < 0 || original > MAX_ENTRY_UNCOMPRESSED) {
+          budgetExceeded = true;
+          return false;
+        }
+        if (totalUncompressed + original > MAX_TOTAL_UNCOMPRESSED) {
+          budgetExceeded = true;
+          return false;
+        }
+        if (compressed > 0 && original / compressed > MAX_COMPRESSION_RATIO) {
+          budgetExceeded = true;
+          return false;
+        }
+        totalUncompressed += original;
+        return true;
+      },
+    });
   } catch {
+    if (budgetExceeded) throw new ThreeMfError('too_large', t('lib.parse.tooLarge'));
     throw new ThreeMfError('not_zip', t('lib.parse.notZip'));
   }
+  if (budgetExceeded) throw new ThreeMfError('too_large', t('lib.parse.tooLarge'));
   const warnings: string[] = [];
   const zipPaths = Object.keys(entries);
   const mainPath = zipPaths.find((n) => n.toLowerCase() === '3d/3dmodel.model');
@@ -320,22 +429,31 @@ export function parseProject(bytes: Uint8Array, fileName: string, locale: Locale
     }
   }
 
-  const objects = parseObjects(modelSettingsText);
-  const plates = parsePlates(modelSettingsText, locale);
+  const objects = parseObjects(modelSettingsText, warnings, t);
+  const plates = parsePlates(modelSettingsText, locale, warnings);
   const docMeta = documentMetadata(mainModelText);
+
+  // Decode each model file once; geometry loading and export reuse these texts.
+  const modelTexts: Record<string, string> = {};
+  for (const file of modelFiles) {
+    const entry = entries[file];
+    if (!entry) continue;
+    modelTexts[file] = file === mainPath ? mainModelText : decodeXml(entry);
+  }
+  const payloadEntries: Record<string, Uint8Array> = {};
+  for (const [path, data] of Object.entries(entries)) {
+    if (!modelTexts[path]) payloadEntries[path] = data;
+  }
 
   // Paint usage and triangle counts across the root model and all part files.
   const painted = new Map<number, { triangles: number; leaves: number }>();
   let totalTriangles = 0;
   let invalidPaintCount = 0;
   for (const file of modelFiles) {
-    const entry = entries[file];
-    if (!entry) continue;
-    // 3D/3dmodel.model is included in modelFiles; decode everything once.
-    const xml = file === mainPath ? mainModelText : decodeXml(entry);
+    const xml = modelTexts[file];
+    if (!xml) continue;
     const res = countPaintInXml(xml, painted);
-    // External part files referenced through components do not duplicate main resources,
-    // so summing all of them matches the project's triangle count.
+    if (res.truncated) throw new ThreeMfError('too_large', t('lib.parse.tooLarge'));
     totalTriangles += res.triangles;
     invalidPaintCount += res.invalid;
   }
@@ -355,12 +473,13 @@ export function parseProject(bytes: Uint8Array, fileName: string, locale: Locale
   let maxReferenced = 0;
   for (const fil of painted.keys()) maxReferenced = Math.max(maxReferenced, fil);
   for (const fil of objectRefs.keys()) maxReferenced = Math.max(maxReferenced, fil);
+  maxReferenced = Math.min(maxReferenced, MAX_SOURCE_FILAMENTS);
 
   const colors = asArray(projectSettings?.filament_colour);
   const types = asArray(projectSettings?.filament_type);
   const names = asArray(projectSettings?.filament_settings_id);
   const vendors = asArray(projectSettings?.filament_vendor);
-  const declared = Math.max(colors.length, maxReferenced, 1);
+  const declared = Math.min(Math.max(colors.length, maxReferenced, 1), MAX_SOURCE_FILAMENTS);
   const filaments: SourceFilament[] = [];
   for (let i = 0; i < declared; i++) {
     const color = firstFilamentColor(colors[i]) ?? FALLBACK_COLOR;
@@ -403,23 +522,20 @@ export function parseProject(bytes: Uint8Array, fileName: string, locale: Locale
   return {
     fileName,
     size: bytes.byteLength,
-    entries,
+    entries: payloadEntries,
     mainPath,
     modelFiles,
+    modelTexts,
     projectSettings,
-    projectSettingsText,
     modelSettingsText,
     mainModelText,
     filaments,
     plates,
     objects,
     sourcePrinter: asString(projectSettings?.printer_model) || 'Bambu Studio / OrcaSlicer',
-    sourceSlicer: docMeta.Application || asString(projectSettings?.printer_settings_id) || '',
-    title: docMeta.Title || '',
     warnings,
     invalidPaintCount,
     totalTriangles,
-    hasProjectSettings: Boolean(projectEntry),
   };
 }
 
@@ -430,13 +546,15 @@ export const UNASSIGNED = -1;
 export const EMPTY_HEAD_COLORS = ['#8D8982', '#8D8982', '#8D8982', '#8D8982'] as const;
 
 /**
- * Suggests a 4-head assignment for the four most used colours first; extras
- * go to the nearest colour. Source slots the model never uses stay unassigned
- * (-1), so an unused fourth palette slot does not occupy the fourth U1 head.
+ * Suggests a head assignment for the used colours first; extras go to the
+ * nearest colour. Source slots the model never uses stay unassigned (-1).
  */
-export function defaultMapping(filaments: readonly SourceFilament[]): { mapping: number[]; heads: TargetHead[] } {
+export function defaultMapping(
+  filaments: readonly SourceFilament[],
+  headCount = 4,
+): { mapping: number[]; heads: TargetHead[] } {
+  const count = Math.max(1, Math.floor(headCount) || 4);
   const usedIndices = filaments.filter((filament) => filament.used).map((filament) => filament.index);
-  // A palette with no detected usage at all still needs one usable colour.
   const activeIndices = usedIndices.length ? usedIndices : filaments.length ? [filaments[0].index] : [];
   const order = activeIndices.sort((a, b) => {
     const fa = filaments[a];
@@ -446,18 +564,18 @@ export function defaultMapping(filaments: readonly SourceFilament[]): { mapping:
     );
   });
   const mapping = new Array<number>(filaments.length).fill(UNASSIGNED);
-  const headColors: (string | null)[] = [null, null, null, null];
-  const headMaterial: (TargetMaterial | null)[] = [null, null, null, null];
+  const headColors: (string | null)[] = new Array<string | null>(count).fill(null);
+  const headMaterial: (TargetMaterial | null)[] = new Array<TargetMaterial | null>(count).fill(null);
   let assigned = 0;
   for (const index of order) {
     const filament = filaments[index];
     let target = -1;
-    if (assigned < 4) {
+    if (assigned < count) {
       target = assigned++;
       headColors[target] = filament.color;
       headMaterial[target] = filament.material;
     } else {
-      const palette = headColors.slice(0, 4).map((c) => c ?? FALLBACK_COLOR);
+      const palette = headColors.map((c) => c ?? FALLBACK_COLOR);
       target = palette.reduce(
         (best, _, i) =>
           colorGap(filament.color, palette[i]) < colorGap(filament.color, palette[best]) ? i : best,
@@ -466,8 +584,8 @@ export function defaultMapping(filaments: readonly SourceFilament[]): { mapping:
     }
     mapping[index] = target;
   }
-  const heads: TargetHead[] = [0, 1, 2, 3].map((i) => ({
-    color: headColors[i] ?? EMPTY_HEAD_COLORS[i],
+  const heads: TargetHead[] = Array.from({ length: count }, (_, i) => ({
+    color: headColors[i] ?? EMPTY_HEAD_COLORS[i % EMPTY_HEAD_COLORS.length],
     material: headMaterial[i] ?? 'PLA',
   }));
   return { mapping, heads };
@@ -496,12 +614,14 @@ export function suggestHeadForSource(
   mapping: readonly number[],
   headColors: readonly string[],
 ): number {
-  const occupied = new Set(mapping.filter((target, index) => index !== sourceIndex && target >= 0 && target < 4));
-  if (occupied.size < 4) {
-    for (let head = 0; head < 4; head++) if (!occupied.has(head)) return head;
+  const headCount = headColors.length;
+  const occupied = new Set(
+    mapping.filter((target, index) => index !== sourceIndex && target >= 0 && target < headCount),
+  );
+  if (occupied.size < headCount) {
+    for (let head = 0; head < headCount; head++) if (!occupied.has(head)) return head;
   }
-  const candidates = [0, 1, 2, 3].map((head) => headColors[head] ?? FALLBACK_COLOR);
-  return nearestIndex(sourceColor, candidates);
+  return nearestIndex(sourceColor, headColors);
 }
 
 function escapeXmlAttr(value: string): string {
@@ -513,31 +633,35 @@ function escapeXmlAttr(value: string): string {
 }
 
 function remapExtruderMetadata(xml: string, mapping1: readonly number[]): string {
-  return xml.replace(/<metadata\b([^>]*?)(\/>|>([\s\S]*?)<\/metadata>)/g, (whole, attrText: string) => {
-    const attrs = parseAttrs(attrText);
+  return xml.replace(/<metadata\b[^>]*>/g, (tag) => {
+    const attrs = parseAttrs(tag.slice(8, -1));
     const key = attrs.key ?? '';
-    if (!(key === 'extruder' || key.endsWith('_extruder'))) return whole;
+    if (!(key === 'extruder' || key.endsWith('_extruder'))) return tag;
     const value = Number(attrs.value);
-    if (!Number.isInteger(value) || value <= 0) return whole;
-    const target = mapping1[value - 1] ?? 0;
-    if (!target) return whole;
-    return whole.replace(/(\bvalue\s*=\s*)(["'])([^"']*)\2/, `$1"${target}"`);
+    if (!Number.isInteger(value) || value <= 0) return tag;
+    const mapped = mapping1[value - 1];
+    const target = Number.isInteger(mapped) && mapped > 0 ? mapped : 1;
+    return tag.replace(/(\bvalue\s*=\s*)(["'])([^"']*)\2/, `$1"${target}"`);
   });
 }
 
 function remapPaintAttributes(xml: string, mapping1: readonly number[]): { xml: string; invalid: number } {
   let invalid = 0;
-  // Only triangle tags carry paint_color; matching the whole tag keeps every other byte intact.
+  const remapCache = new Map<string, string | null>();
   const re = /<triangle\b[^>]*>/g;
   const rewritten = xml.replace(re, (tag) => {
     return tag.replace(
-      /(\b(?:paint_color|slic3rpe:mmu_segmentation)\s*=\s*)(["'])([^"']*)\2/g,
+      /(\b(?:paint_color|slic3rpe:mmu_segmentation)\s*=\s*)(["'])([^"]*)\2/g,
       (whole, prefix: string, quote: string, code: string) => {
         if (!code) return whole;
-        const mapped = remapPaintCode(code, mapping1);
+        let mapped = remapCache.get(code);
+        if (mapped === undefined) {
+          mapped = remapPaintCode(code, mapping1, 1);
+          if (remapCache.size < 8192) remapCache.set(code, mapped);
+        }
         if (mapped === null) {
           invalid++;
-          return whole;
+          return '';
         }
         return `${prefix}${quote}${mapped}${quote}`;
       },
@@ -546,48 +670,92 @@ function remapPaintAttributes(xml: string, mapping1: readonly number[]): { xml: 
   return { xml: rewritten, invalid };
 }
 
-function setApplicationMetadata(xml: string): string {
-  let out = xml;
-  const appRe = /<metadata\s+name="Application">[\s\S]*?<\/metadata>/;
-  if (appRe.test(out)) out = out.replace(appRe, '<metadata name="Application">OrcaSlicer-2.5.5</metadata>');
-  else out = out.replace(/(<model\b[^>]*>)/, '$1\n <metadata name="Application">OrcaSlicer-2.5.5</metadata>');
-  if (/<metadata\s+name="OrcaSlicer">/.test(out)) {
-    out = out.replace(/<metadata\s+name="OrcaSlicer">[\s\S]*?<\/metadata>/, '<metadata name="OrcaSlicer">2.5.5</metadata>');
-  } else {
-    out = out.replace(/(<metadata\s+name="Application">[\s\S]*?<\/metadata>)/, '$1\n <metadata name="OrcaSlicer">2.5.5</metadata>');
-  }
-  return out;
-}
+const CREATOR_METADATA_NAMES = new Set([
+  'Title',
+  'Description',
+  'Designer',
+  'Copyright',
+  'License',
+  'CreationDate',
+  'ModificationDate',
+]);
 
-interface BuildItem {
-  objectId: number;
-  transform: number[] | null;
-}
+function setApplicationMetadata(xml: string, stripCreatorMetadata: boolean): string {
+  const application = `OrcaSlicer-${ORCA_TARGET}`;
+  const resourcesAt = xml.indexOf('<resources');
+  const head = resourcesAt >= 0 ? xml.slice(0, resourcesAt) : xml;
+  const tail = resourcesAt >= 0 ? xml.slice(resourcesAt) : '';
+  const modelElementEnd = (() => {
+    let end = -1;
+    forEachOpenTag(
+      head,
+      'model',
+      (_attrs, _start, tagEnd) => {
+        end = tagEnd;
+        return false;
+      },
+      1,
+    );
+    return end;
+  })();
+  if (modelElementEnd < 0) return xml;
 
-function readBuildItems(mainXml: string): BuildItem[] {
-  const items: BuildItem[] = [];
-  const buildStart = mainXml.indexOf('<build');
-  if (buildStart < 0) return items;
-  const buildXml = mainXml.slice(buildStart);
-  const re = /<item\b([^>]*?)(?:\/>|>)/g;
-  for (const match of buildXml.matchAll(re)) {
-    const attrs = parseAttrs(match[1]);
-    const objectId = Number(attrs.objectid);
-    if (!Number.isFinite(objectId)) continue;
-    const transform = attrs.transform ? attrs.transform.trim().split(/\s+/).map(Number) : null;
-    items.push({ objectId, transform: transform && transform.length === 12 ? transform : null });
+  const removeRanges: [number, number][] = [];
+  const removeNames = new Set(['Application', 'OrcaSlicer']);
+  if (stripCreatorMetadata) for (const name of CREATOR_METADATA_NAMES) removeNames.add(name);
+  forEachElement(head, 'metadata', (element) => {
+    const attrs = parseAttrs(element.attrs);
+    if (attrs.name && removeNames.has(attrs.name)) {
+      removeRanges.push([element.start, element.end]);
+    }
+  });
+  let nextHead = head;
+  if (removeRanges.length) {
+    const kept: string[] = [];
+    let cursor = 0;
+    for (const [start, end] of removeRanges) {
+      if (start < cursor) continue;
+      kept.push(nextHead.slice(cursor, start));
+      cursor = end;
+    }
+    kept.push(nextHead.slice(cursor));
+    nextHead = kept.join('');
   }
-  return items;
+  // Re-find the model tag end after removals (it is before any metadata).
+  let insertAt = -1;
+  forEachOpenTag(
+    nextHead,
+    'model',
+    (_attrs, _start, tagEnd) => {
+      insertAt = tagEnd;
+      return false;
+    },
+    1,
+  );
+  if (insertAt < 0) return xml;
+  const injected =
+    `\n <metadata name="Application">${application}</metadata>\n <metadata name="OrcaSlicer">${ORCA_TARGET}</metadata>`;
+  return `${nextHead.slice(0, insertAt)}${injected}${nextHead.slice(insertAt)}${tail}`;
 }
 
 function plateBlocks(settingsXml: string): { id: number; raw: string; start: number; end: number }[] {
   const blocks: { id: number; raw: string; start: number; end: number }[] = [];
-  const re = /<plate\b[^>]*>[\s\S]*?<\/plate>/g;
-  for (const match of settingsXml.matchAll(re)) {
-    const idMatch = match[0].match(/<metadata\s+key="plater_id"\s+value="(\d+)"/);
-    if (!idMatch) continue;
-    blocks.push({ id: Number(idMatch[1]), raw: match[0], start: match.index ?? 0, end: (match.index ?? 0) + match[0].length });
-  }
+  forEachElement(
+    settingsXml,
+    'plate',
+    (element) => {
+      const meta = metadataMap(element.body);
+      const id = Number(meta.plater_id);
+      if (!Number.isFinite(id)) return;
+      blocks.push({
+        id: Math.floor(id),
+        raw: settingsXml.slice(element.start, element.end),
+        start: element.start,
+        end: element.end,
+      });
+    },
+    2000,
+  );
   return blocks;
 }
 
@@ -596,23 +764,22 @@ function updatePlateThumbnails(
   plateIds: readonly number[],
   thumbnails: ConversionOptions['thumbnails'],
 ): string {
-  if (!thumbnails) return settingsXml;
   let result = settingsXml;
   for (const block of plateBlocks(settingsXml).sort((a, b) => b.start - a.start)) {
     if (!plateIds.includes(block.id)) continue;
-    const thumb = thumbnails[block.id];
-    if (!thumb) continue;
-    let raw = block.raw;
-    const lightPath = `Metadata/plate_${block.id}.png`;
-    const darkPath = `Metadata/plate_${block.id}_no_light.png`;
-    const setKey = (xml: string, key: string, value: string): string => {
-      const re = new RegExp(`(<metadata\\s+key="${key}"\\s+value=")[^"]*("\\s*/>)`, 'g');
-      if (re.test(xml)) return xml.replace(re, `$1${escapeXmlAttr(value)}$2`);
-      return xml.replace(/<\/plate>/, `  <metadata key="${key}" value="${escapeXmlAttr(value)}"/>\n  </plate>`);
-    };
-    raw = setKey(raw, 'thumbnail_file', lightPath);
-    raw = setKey(raw, 'thumbnail_no_light_file', darkPath);
-    raw = raw.replace(/\s*<metadata\s+key="(?:top_file|pick_file)"\s+value="[^"]*"\s*\/>/g, '');
+    const thumb = thumbnails?.[block.id];
+    let raw = block.raw.replace(THUMBNAIL_METADATA_RE, '');
+    if (thumb) {
+      const lightPath = `Metadata/plate_${block.id}.png`;
+      const darkPath = `Metadata/plate_${block.id}_no_light.png`;
+      const setKey = (xml: string, key: string, value: string): string => {
+        const re = new RegExp(`(<metadata\\s+key="${key}"\\s+value=")[^"]*("\\s*/>)`, 'g');
+        if (re.test(xml)) return xml.replace(re, `$1${escapeXmlAttr(value)}$2`);
+        return xml.replace(/<\/plate>/, `  <metadata key="${key}" value="${escapeXmlAttr(value)}"/>\n  </plate>`);
+      };
+      raw = setKey(raw, 'thumbnail_file', lightPath);
+      raw = setKey(raw, 'thumbnail_no_light_file', darkPath);
+    }
     result = result.slice(0, block.start) + raw + result.slice(block.end);
   }
   return result;
@@ -650,6 +817,20 @@ interface PlateFilterResult {
   keptOriginalIds: number[];
   idMap: Map<number, number>;
   filtered: boolean;
+}
+
+function removeRanges(xml: string, ranges: [number, number][]): string {
+  if (!ranges.length) return xml;
+  const sorted = [...ranges].sort((a, b) => a[0] - b[0]);
+  const kept: string[] = [];
+  let cursor = 0;
+  for (const [start, end] of sorted) {
+    if (start < cursor) continue;
+    kept.push(xml.slice(cursor, start));
+    cursor = end;
+  }
+  kept.push(xml.slice(cursor));
+  return kept.join('');
 }
 
 function filterPlates(
@@ -704,13 +885,16 @@ function filterPlates(
 
   // Drop assemble entries and model_settings object blocks that belonged to removed plates.
   if (removedObjectIds.size) {
-    const objectIdOf = (tag: string, attribute: string): number => Number(parseAttrs(tag)[attribute]);
-    nextSettings = nextSettings.replace(/<assemble_item\b[^>]*?\/>\r?\n?/g, (tag) =>
-      removedObjectIds.has(objectIdOf(tag, 'object_id')) ? '' : tag,
-    );
-    nextSettings = nextSettings.replace(/[ \t]*<object\b([^>]*)>[\s\S]*?<\/object>\r?\n?/g, (whole, attrs: string) => {
-      return removedObjectIds.has(Number(parseAttrs(attrs).id)) ? '' : whole;
+    nextSettings = nextSettings.replace(/<assemble_item\b[^>]*?\/>\r?\n?/g, (tag) => {
+      return removedObjectIds.has(Number(parseAttrs(tag).object_id)) ? '' : tag;
     });
+    const objectRanges: [number, number][] = [];
+    forEachElement(nextSettings, 'object', (element) => {
+      if (removedObjectIds.has(Number(parseAttrs(element.attrs).id))) {
+        objectRanges.push([element.start, element.end]);
+      }
+    });
+    nextSettings = removeRanges(nextSettings, objectRanges);
   }
 
   return {
@@ -756,10 +940,11 @@ function applyAssembleShifts(settingsXml: string, shifts: ReadonlyMap<number, [n
 }
 
 export interface BuildInput {
-  bytes: Uint8Array;
   project: ParsedProject;
   options: ConversionOptions;
   baseConfig: Record<string, unknown>;
+  /** Homogeneous base profile per material, used to derive settings for heads 5+. */
+  materialConfigs?: Record<string, Record<string, unknown>>;
   locale?: Locale;
   /** Object id -> XY shift applied to build items and assemble placements in the output. */
   plateShifts?: ReadonlyMap<number, [number, number]>;
@@ -778,74 +963,6 @@ const EXTRUDER_ONLY_ARRAYS = new Set([
   'min_layer_height',
   'nozzle_diameter',
   'nozzle_volume_type',
-  'printable_area',
-]);
-
-/**
- * Process arrays that OrcaSlicer stores per filament (two entries per filament
- * for the two nozzle flow variants), even though their names do not start with
- * "filament_". Matches the layout of a mixed-filament project saved by Orca.
- */
-const PER_FILAMENT_PROCESS_ARRAYS = new Set([
-  'activate_air_filtration',
-  'activate_air_filtration_during_print',
-  'activate_air_filtration_on_completion',
-  'adaptive_pressure_advance',
-  'adaptive_pressure_advance_bridges',
-  'adaptive_pressure_advance_model',
-  'adaptive_pressure_advance_overhangs',
-  'additional_cooling_fan_speed',
-  'additional_fan_full_speed_layer',
-  'chamber_minimal_temperature',
-  'chamber_temperature',
-  'close_additional_fan_first_x_layers',
-  'close_fan_the_first_x_layers',
-  'complete_print_exhaust_fan_speed',
-  'cool_plate_temp',
-  'cool_plate_temp_initial_layer',
-  'default_filament_colour',
-  'dont_slow_down_outer_wall',
-  'during_print_exhaust_fan_speed',
-  'enable_overhang_bridge_fan',
-  'enable_pressure_advance',
-  'eng_plate_temp',
-  'eng_plate_temp_initial_layer',
-  'fan_cooling_layer_time',
-  'fan_max_speed',
-  'fan_min_speed',
-  'first_x_layer_fan_speed',
-  'flush_volumes_vector',
-  'full_fan_speed_layer',
-  'hot_plate_temp',
-  'hot_plate_temp_initial_layer',
-  'idle_temperature',
-  'initial_layer_fan_speed',
-  'internal_bridge_fan_speed',
-  'ironing_fan_speed',
-  'long_retractions_when_ec',
-  'nozzle_temperature',
-  'nozzle_temperature_initial_layer',
-  'nozzle_temperature_range_high',
-  'nozzle_temperature_range_low',
-  'overhang_fan_speed',
-  'overhang_fan_threshold',
-  'pellet_flow_coefficient',
-  'pressure_advance',
-  'reduce_fan_stop_start_freq',
-  'required_nozzle_HRC',
-  'retraction_distances_when_ec',
-  'slow_down_for_layer_cooling',
-  'slow_down_layer_time',
-  'slow_down_min_speed',
-  'supertack_plate_temp',
-  'supertack_plate_temp_initial_layer',
-  'support_material_interface_fan_speed',
-  'temperature_vitrification',
-  'textured_cool_plate_temp',
-  'textured_cool_plate_temp_initial_layer',
-  'textured_plate_temp',
-  'textured_plate_temp_initial_layer',
-  'volumetric_speed_coefficients',
 ]);
 
 interface VirtualFilament {
@@ -854,29 +971,48 @@ interface VirtualFilament {
   target: MixedTarget;
 }
 
-function isStringArray(value: unknown): value is unknown[] {
-  return Array.isArray(value);
-}
-
 function buildProjectConfig(
   baseConfig: Record<string, unknown>,
   heads: readonly TargetHead[],
   virtuals: readonly VirtualFilament[],
+  materialConfigs: Record<string, Record<string, unknown>> = {},
 ): Record<string, unknown> {
   const config: Record<string, unknown> = { ...baseConfig };
+  const headCount = heads.length;
+  const totalCount = headCount + virtuals.length;
   // Always enable mixed-colour sublayers explicitly in exported projects.
   config.enable_mixed_color_sublayer = '1';
-  if (!virtuals.length) {
-    config.filament_colour = heads.map((head) => head.color);
-    config.filament_type = heads.map((head) => head.material);
-    return config;
-  }
+  const virtualHead = (virtual: VirtualFilament): number =>
+    Math.max(0, Math.min(headCount - 1, virtual.target.components[0]?.head ?? 0));
 
-  const totalCount = 4 + virtuals.length;
+  // The composed base config covers heads 0..3 only. Heads 5+ and virtual
+  // filaments take their per-filament values from the matching material's
+  // homogeneous base profile.
+  const valueForHead = (key: string, value: unknown[], index: number): unknown => {
+    if (index < 4) return value[index];
+    const materialConfig = materialConfigs[heads[index]?.material ?? 'PLA'] ?? materialConfigs.PLA;
+    const materialArray = materialConfig?.[key];
+    if (Array.isArray(materialArray)) return materialArray[0] ?? value[0];
+    return value[0];
+  };
+  const pairForHead = (key: string, value: unknown[], index: number): [unknown, unknown] => {
+    if (index < 4) {
+      return [value[index * 2] ?? value[0], value[index * 2 + 1] ?? value[1]];
+    }
+    const materialConfig = materialConfigs[heads[index]?.material ?? 'PLA'] ?? materialConfigs.PLA;
+    const materialArray = materialConfig?.[key];
+    if (Array.isArray(materialArray)) {
+      return [materialArray[0] ?? value[0], materialArray[1] ?? value[1]];
+    }
+    return [value[0], value[1]];
+  };
   for (const [key, value] of Object.entries(baseConfig)) {
-    if (!isStringArray(value)) continue;
+    if (!Array.isArray(value)) continue;
+    if (key === 'printable_area') continue;
     if (key === 'filament_map' || key === 'filament_nozzle_map' || key === 'filament_volume_map') {
       if (value.length === 1) {
+        // Preserve the stock vectors for an unchanged four-head project.
+        if (headCount === 4 && virtuals.length === 0) continue;
         if (key === 'filament_nozzle_map') {
           config[key] = [value[0] ?? '1', ...new Array(totalCount - 1).fill('0')];
         } else {
@@ -887,31 +1023,58 @@ function buildProjectConfig(
     }
 
     if (value.length === 4) {
-      if (EXTRUDER_ONLY_ARRAYS.has(key)) continue;
-      const next = [...value];
-      for (const virtual of virtuals) {
-        const head = Math.max(0, Math.min(3, virtual.target.components[0]?.head ?? 0));
-        next.push(value[head]);
+      if (EXTRUDER_ONLY_ARRAYS.has(key)) {
+        if (headCount !== 4) {
+          config[key] = Array.from({ length: headCount }, (_, index) => value[index] ?? value[0]);
+        }
+        continue;
       }
+      const next = Array.from({ length: headCount }, (_, index) => valueForHead(key, value, index));
+      for (const virtual of virtuals) next.push(valueForHead(key, value, virtualHead(virtual)));
       config[key] = next;
       continue;
     }
+
+    if (value.length === 6 && !virtuals.length && headCount === 4) continue;
 
     if (value.length === 6) {
-      // Profile bookkeeping arrays store one entry per filament plus two
-      // trailing entries. With 4 filaments they have length 6; adding N
-      // virtual filaments therefore requires N more entries.
-      const next = [...value];
-      for (const _virtual of virtuals) next.push(value[value.length - 1] ?? '');
-      config[key] = next;
+      if (headCount === 4) {
+        const next = [...value];
+        for (const _virtual of virtuals) next.push(value[value.length - 1] ?? '');
+        config[key] = next;
+      } else {
+        const next: unknown[] = Array.from({ length: headCount }, (_, index) => value[index] ?? value[0]);
+        for (const _virtual of virtuals) next.push(value[value.length - 1] ?? '');
+        next.push(value[value.length - 2] ?? '', value[value.length - 1] ?? '');
+        config[key] = next;
+      }
       continue;
     }
 
-    if (value.length === 8 && (key.startsWith('filament_') || PER_FILAMENT_PROCESS_ARRAYS.has(key))) {
-      const next = [...value];
+    if (value.length === 8) {
+      // OrcaSlicer stores every per-filament process/override array with two
+      // entries per filament (standard/high-flow nozzle variants).
+      if (key === 'print_extruder_id' || key === 'printer_extruder_id') {
+        const next: string[] = [];
+        for (let index = 0; index < headCount; index++) {
+          const id = String(index + 1);
+          next.push(id, id);
+        }
+        for (const virtual of virtuals) {
+          const id = String(virtualHead(virtual) + 1);
+          next.push(id, id);
+        }
+        config[key] = next;
+        continue;
+      }
+      const next: unknown[] = [];
+      for (let index = 0; index < headCount; index++) {
+        const pair = pairForHead(key, value, index);
+        next.push(pair[0], pair[1]);
+      }
       for (const virtual of virtuals) {
-        const head = Math.max(0, Math.min(3, virtual.target.components[0]?.head ?? 0));
-        next.push(value[head * 2], value[head * 2 + 1]);
+        const pair = pairForHead(key, value, virtualHead(virtual));
+        next.push(pair[0], pair[1]);
       }
       config[key] = next;
     }
@@ -922,15 +1085,15 @@ function buildProjectConfig(
     ...virtuals.map((virtual) => normalizeHex(virtual.target.color) ?? FALLBACK_COLOR),
   ];
   config.filament_type = [...heads.map((head) => head.material), ...virtuals.map((virtual) => virtual.target.material)];
-  config.filament_is_mixed = Array.from({ length: totalCount }, (_, index) => (index >= 4 ? '1' : '0'));
+  config.filament_is_mixed = Array.from({ length: totalCount }, (_, index) => (index >= headCount ? '1' : '0'));
   config.filament_mixed_components = Array.from({ length: totalCount }, (_, index) => {
-    if (index < 4) return '';
-    const target = virtuals[index - 4]?.target;
+    if (index < headCount) return '';
+    const target = virtuals[index - headCount]?.target;
     return target ? target.components.map((component) => component.head + 1).join(',') : '';
   });
   config.filament_mixed_sublayer_ratios = Array.from({ length: totalCount }, (_, index) => {
-    if (index < 4) return '';
-    const target = virtuals[index - 4]?.target;
+    if (index < headCount) return '';
+    const target = virtuals[index - headCount]?.target;
     return target ? target.components.map((component) => component.ratio.toFixed(4)).join(',') : '';
   });
   // OrcaSlicer identifies every filament/variant slot by this 1-based index;
@@ -941,60 +1104,260 @@ function buildProjectConfig(
   return config;
 }
 
-export function buildU1Project(input: BuildInput): { output: Uint8Array; report: ConversionReport } {
-  const { project, options, baseConfig } = input;
+/** Rejects zip-slip style entry names and normalises path separators. */
+function safeEntryPath(path: string): string | null {
+  if (typeof path !== 'string' || !path || path.length > 512) return null;
+  if (path.includes('\0')) return null;
+  const normalized = path.replace(/\\/g, '/');
+  if (normalized.startsWith('/') || /^[A-Za-z]:/.test(normalized)) return null;
+  const parts: string[] = [];
+  for (const part of normalized.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') return null;
+    parts.push(part);
+  }
+  return parts.length ? parts.join('/') : null;
+}
+
+function canonical3dPath(path: string): string | null {
+  const safe = safeEntryPath(path);
+  if (!safe) return null;
+  if (safe.toLowerCase().startsWith('3d/')) return `3D/${safe.slice(3)}`;
+  return safe;
+}
+
+function normalizeModelReferences(xml: string): string {
+  return xml.replace(/(\bp:path\s*=\s*)(["'])([^"']*)\2/g, (whole, prefix: string, quote: string, value: string) => {
+    const next = value.replace(/^\/?3d\//i, (match) => (match.startsWith('/') ? '/3D/' : '3D/'));
+    return next === value ? whole : `${prefix}${quote}${next}${quote}`;
+  });
+}
+
+interface ModelObjectDef {
+  id: number;
+  components: { objectId: number; path: string }[];
+}
+
+interface ModelFileDef {
+  xml: string;
+  objects: Map<number, ModelObjectDef>;
+  truncated: boolean;
+}
+
+function parseModelObjectDefs(xml: string): ModelFileDef {
+  const objects = new Map<number, ModelObjectDef>();
+  const iteration = forEachElement(
+    xml,
+    'object',
+    (element) => {
+      const attrs = parseAttrs(element.attrs);
+      const id = Number(attrs.id);
+      if (!Number.isFinite(id)) return;
+      const components: { objectId: number; path: string }[] = [];
+      if (!element.body.includes('<mesh')) {
+        forEachElement(
+          element.body,
+          'component',
+          (componentElement) => {
+            const componentAttrs = parseAttrs(componentElement.attrs);
+            const objectId = Number(componentAttrs.objectid);
+            if (!Number.isFinite(objectId)) return;
+            components.push({ objectId, path: componentAttrs['p:path'] ?? '' });
+          },
+          250_000,
+        );
+      }
+      objects.set(id, { id, components });
+    },
+    250_000,
+  );
+  return { xml, objects, truncated: iteration.truncated };
+}
+
+/**
+ * Removes model objects (and external model files) that are not reachable from
+ * the remaining build items. This keeps per-plate export files small instead
+ * of copying every plate's geometry into each 3MF.
+ */
+function pruneUnusedModelGeometry(
+  mainXml: string,
+  externalModels: Map<string, string>,
+): { mainXml: string; externalModels: Map<string, string> } {
+  const mainPath = '3D/3dmodel.model';
+  const buildItems = new Set<number>();
+  const itemIteration = forEachOpenTag(
+    mainXml,
+    'item',
+    (attrText) => {
+      const objectId = Number(parseAttrs(attrText).objectid);
+      if (Number.isFinite(objectId)) buildItems.add(objectId);
+    },
+    100_000,
+  );
+  if (itemIteration.truncated || !buildItems.size) return { mainXml, externalModels };
+
+  const files = new Map<string, ModelFileDef>();
+  const mainDefs = parseModelObjectDefs(mainXml);
+  if (mainDefs.truncated) return { mainXml, externalModels };
+  files.set(mainPath, mainDefs);
+  for (const [path, xml] of externalModels) {
+    const defs = parseModelObjectDefs(xml);
+    if (defs.truncated) return { mainXml, externalModels };
+    files.set(path, defs);
+  }
+  const lowerPaths = new Map<string, string>();
+  for (const path of files.keys()) lowerPaths.set(path.toLowerCase(), path);
+
+  const resolveFile = (currentPath: string, componentPath: string): string | null => {
+    if (!componentPath.trim()) return currentPath;
+    let raw = componentPath.trim();
+    try {
+      raw = decodeURIComponent(raw);
+    } catch {
+      // keep raw path
+    }
+    raw = raw.replace(/\\/g, '/').replace(/^\/+/, '');
+    const candidates: string[] = [];
+    const canonical = canonical3dPath(raw);
+    if (canonical) candidates.push(canonical);
+    const slash = currentPath.lastIndexOf('/');
+    if (slash >= 0) {
+      const relative = safeEntryPath(`${currentPath.slice(0, slash + 1)}${raw}`);
+      if (relative) candidates.push(relative);
+    }
+    for (const candidate of candidates) {
+      if (files.has(candidate)) return candidate;
+      const lowerMatch = lowerPaths.get(candidate.toLowerCase());
+      if (lowerMatch) return lowerMatch;
+    }
+    return null;
+  };
+
+  const visited = new Set<string>();
+  const reachableFiles = new Set<string>();
+  const queue: { path: string; objectId: number }[] = [...buildItems].map((objectId) => ({
+    path: mainPath,
+    objectId,
+  }));
+  while (queue.length) {
+    const current = queue.pop()!;
+    const key = `${current.path}#${current.objectId}`;
+    if (visited.has(key)) continue;
+    const file = files.get(current.path);
+    if (!file) continue;
+    const def = file.objects.get(current.objectId);
+    if (!def) continue;
+    visited.add(key);
+    reachableFiles.add(current.path);
+    for (const component of def.components) {
+      const targetPath = resolveFile(current.path, component.path);
+      if (!targetPath) continue;
+      const targetFile = files.get(targetPath);
+      if (!targetFile?.objects.has(component.objectId)) continue;
+      const childKey = `${targetPath}#${component.objectId}`;
+      if (!visited.has(childKey)) queue.push({ path: targetPath, objectId: component.objectId });
+    }
+  }
+
+  let nextMain = mainXml;
+  const nextExternal = new Map<string, string>();
+  for (const [path, file] of files) {
+    if (path !== mainPath && file.objects.size > 0 && !reachableFiles.has(path)) continue;
+    const ranges: [number, number][] = [];
+    let truncated = false;
+    const iteration = forEachElement(
+      file.xml,
+      'object',
+      (element) => {
+        const id = Number(parseAttrs(element.attrs).id);
+        if (Number.isFinite(id) && !visited.has(`${path}#${id}`)) {
+          ranges.push([element.start, element.end]);
+        }
+      },
+      250_000,
+    );
+    truncated = iteration.truncated;
+    if (truncated) return { mainXml, externalModels };
+    const xml = ranges.length ? removeRanges(file.xml, ranges) : file.xml;
+    if (path === mainPath) nextMain = xml;
+    else nextExternal.set(path, xml);
+  }
+  return { mainXml: nextMain, externalModels: nextExternal };
+}
+
+interface PreparedOutput {
+  entries: Record<string, Uint8Array>;
+  report: ConversionReport;
+  outputName: string;
+}
+
+function prepareU1Project(input: BuildInput): PreparedOutput {
+  const { project, options, baseConfig, materialConfigs } = input;
   const locale = input.locale ?? 'de';
   const t = translator(locale);
   const mixedTargets = options.mixedTargets ?? [];
-  const mapping = normalizeMappingForFilaments(options.mapping, project.filaments.length, 3 + mixedTargets.length);
-  const heads = [0, 1, 2, 3].map((i) => {
+  const headCount = Math.max(1, Math.min(32, options.heads.length || 4));
+  const heads = Array.from({ length: headCount }, (_, i) => {
     const head = options.heads[i];
     return {
       color: normalizeHex(head?.color) ?? FALLBACK_COLOR,
       material: head?.material ?? 'PLA',
     } as TargetHead;
   });
+  const maxTarget = headCount - 1 + mixedTargets.length;
+  const mapping = normalizeMappingForFilaments(options.mapping, project.filaments.length, Math.max(0, maxTarget));
 
   // Every mixed palette slot actually referenced by a source colour becomes a
-  // virtual filament after the four physical heads, in a stable order.
-  const usedMixedIndices = Array.from(new Set(mapping.filter((target) => target >= 4))).sort((a, b) => a - b);
+  // virtual filament after the physical heads, in a stable order.
+  const usedMixedIndices = Array.from(new Set(mapping.filter((target) => target >= headCount))).sort((a, b) => a - b);
   const virtuals: VirtualFilament[] = usedMixedIndices
-    // Mapping values >= 4 are palette indices with the four physical heads
-    // added as an offset (target = 4 + palette index).
-    .filter((target) => mixedTargets[target - 4])
+    .filter((target) => mixedTargets[target - headCount])
     .map((target, offset) => ({
       paletteIndex: target,
-      filamentNumber: 5 + offset,
-      target: mixedTargets[target - 4],
+      filamentNumber: headCount + 1 + offset,
+      target: mixedTargets[target - headCount],
     }));
   const virtualByPalette = new Map<number, number>(virtuals.map((virtual) => [virtual.paletteIndex, virtual.filamentNumber]));
-  // 0 tells the remappers to leave that source reference untouched (an inactive slot).
-  const mapping1 = mapping.map((target) => {
-    if (target < 0) return 0;
-    if (target < 4) return target + 1;
-    return virtualByPalette.get(target) ?? 0;
+  const unassignedUsed: number[] = [];
+  const mapping1 = mapping.map((target, sourceIndex) => {
+    if (target < 0) {
+      if (project.filaments[sourceIndex]?.used) unassignedUsed.push(project.filaments[sourceIndex].id);
+      return 1;
+    }
+    if (target < headCount) return target + 1;
+    return virtualByPalette.get(target) ?? 1;
   });
 
   const warnings: string[] = [...project.warnings];
+  if (unassignedUsed.length) {
+    warnings.push(t('lib.build.unassignedFallback', { sources: unassignedUsed.map((id) => `F${id}`).join(', ') }));
+  }
   let invalidPaintCount = 0;
   let mainXml = project.mainModelText;
-  const modelOutputs = new Map<string, Uint8Array>();
+  let modelOutputs = new Map<string, string>();
+  const mainOutputPath = '3D/3dmodel.model';
 
   for (const file of project.modelFiles) {
-    const entry = project.entries[file];
-    if (!entry) continue;
-    const sourceXml = file === project.mainPath ? project.mainModelText : decodeXml(entry);
+    const sourceXml = project.modelTexts[file] ?? (file === project.mainPath ? project.mainModelText : undefined);
+    if (!sourceXml) continue;
     const result = remapPaintAttributes(sourceXml, mapping1);
     invalidPaintCount += result.invalid;
+    const withRefs = normalizeModelReferences(result.xml);
     if (file === project.mainPath) {
-      mainXml = result.xml;
+      mainXml = withRefs;
     } else {
-      modelOutputs.set(file, strToU8(result.xml));
+      const targetPath = canonical3dPath(file);
+      if (targetPath) modelOutputs.set(targetPath, withRefs);
     }
   }
   const plateFilter = filterPlates(mainXml, project.modelSettingsText, project.plates, options.plateIds);
   const shifts = input.plateShifts ?? new Map<number, [number, number]>();
-  mainXml = setApplicationMetadata(applyBuildShifts(plateFilter.mainXml, shifts));
+  const pruned = pruneUnusedModelGeometry(
+    applyBuildShifts(plateFilter.mainXml, shifts),
+    modelOutputs,
+  );
+  modelOutputs = pruned.externalModels;
+  mainXml = setApplicationMetadata(pruned.mainXml, Boolean(options.stripCreatorMetadata));
 
   let settingsXml = remapExtruderMetadata(applyAssembleShifts(plateFilter.settingsXml, shifts), mapping1);
   const keptIds = plateFilter.keptOriginalIds;
@@ -1021,7 +1384,7 @@ export function buildU1Project(input: BuildInput): { output: Uint8Array; report:
   settingsXml = updatePlateThumbnails(settingsXml, keptOutputIds, hasOutputThumbnails ? outputThumbnails : undefined);
 
   // Replace the project settings with a clean upstream OrcaSlicer U1 project.
-  const config = buildProjectConfig(baseConfig, heads, virtuals);
+  const config = buildProjectConfig(baseConfig, heads, virtuals, materialConfigs);
   if (options.preservePrinterProfile) {
     // Reference the user's own OrcaSlicer printer profile instead of the
     // stock Snapmaker U1 profile bundled in the base config. Without a name,
@@ -1036,9 +1399,21 @@ export function buildU1Project(input: BuildInput): { output: Uint8Array; report:
     settingsXml = minimalModelSettings(project, mapping1, locale);
   }
 
-  const usedHeads = Array.from(
-    new Set(mapping.filter((target, i) => target >= 0 && target < 4 && project.filaments[i].used)),
-  ).sort((a, b) => a - b);
+  const usedHeadSet = new Set<number>();
+  mapping.forEach((target, sourceIndex) => {
+    if (!project.filaments[sourceIndex]?.used || target < 0) return;
+    if (target < headCount) {
+      usedHeadSet.add(target);
+      return;
+    }
+    const virtual = virtuals.find((entry) => entry.paletteIndex === target);
+    if (virtual) {
+      for (const component of virtual.target.components) {
+        if (component.head >= 0 && component.head < headCount && component.ratio > 0) usedHeadSet.add(component.head);
+      }
+    }
+  });
+  const usedHeads = [...usedHeadSet].sort((a, b) => a - b);
   const mergedSources: ConversionReport['mergedSources'] = [];
   for (const head of usedHeads) {
     const sources = project.filaments.filter((f) => f.used && mapping[f.index] === head).map((f) => f.id);
@@ -1055,13 +1430,24 @@ export function buildU1Project(input: BuildInput): { output: Uint8Array; report:
   outEntries['[Content_Types].xml'] = strToU8(buildContentTypes());
   const thumbIds = hasOutputThumbnails ? keptOutputIds.filter((id) => outputThumbnails[id]) : [];
   outEntries['_rels/.rels'] = strToU8(buildRootRels(thumbIds));
-  outEntries[project.mainPath] = strToU8(mainXml);
-  for (const [path, data] of modelOutputs) outEntries[path] = data;
-  // Keep non-model and non-settings files in 3D/ (for example _rels/3dmodel.model.rels and textures).
+  outEntries[mainOutputPath] = strToU8(mainXml);
+  for (const [path, xml] of modelOutputs) {
+    if (path === mainOutputPath) continue;
+    outEntries[path] = strToU8(xml);
+  }
+  // Keep non-model files in 3D/ (for example _rels/3dmodel.model.rels and textures).
   for (const [path, data] of Object.entries(project.entries)) {
-    if (!path.startsWith('3D/')) continue;
+    if (!path.toLowerCase().startsWith('3d/')) continue;
     if (path.toLowerCase().endsWith('.model')) continue;
-    outEntries[path] = data;
+    if (path.endsWith('/') || data.byteLength === 0) continue;
+    const target = canonical3dPath(path);
+    if (!target || target === mainOutputPath) continue;
+    if (target.toLowerCase().endsWith('.rels')) {
+      const relsXml = decodeXml(data).replace(/(Target\s*=\s*["'])(?:\.\.\/)?3d\//gi, '$1/3D/');
+      outEntries[target] = strToU8(relsXml);
+    } else {
+      outEntries[target] = data;
+    }
   }
   outEntries['Metadata/project_settings.config'] = strToU8(JSON.stringify(config, null, 2));
   outEntries['Metadata/model_settings.config'] = strToU8(settingsXml);
@@ -1074,20 +1460,17 @@ export function buildU1Project(input: BuildInput): { output: Uint8Array; report:
     }
   }
 
-  const zipped = zipSync(outEntries, { level: 6 });
   const stem = project.fileName.replace(/\.3mf$/i, '');
   const outputName = `${stem}_U1.3mf`;
-
-  // It is possible that Orca ignores some of these arrays, but a count mismatch
-  // is a sign the project settings need another look.
   const colorCount = Array.isArray(config.filament_colour) ? config.filament_colour.length : 0;
-  if (colorCount !== 4 + virtuals.length) warnings.push(t('lib.build.headCount'));
-
+  if (colorCount !== headCount + virtuals.length) warnings.push(t('lib.build.headCount'));
+  const approxSize = Object.values(outEntries).reduce((sum, data) => sum + data.byteLength, 0);
   return {
-    output: zipped,
+    entries: outEntries,
+    outputName,
     report: {
       fileName: project.fileName,
-      size: zipped.byteLength,
+      size: approxSize,
       usedHeads,
       mergedSources,
       mixedFilaments,
@@ -1099,11 +1482,28 @@ export function buildU1Project(input: BuildInput): { output: Uint8Array; report:
   };
 }
 
+export function buildU1ProjectAsync(input: BuildInput): Promise<{ output: Uint8Array; report: ConversionReport }> {
+  const prepared = prepareU1Project(input);
+  return new Promise((resolve, reject) => {
+    zip(prepared.entries, { level: 6 }, (error, zipped) => {
+      if (error || !zipped) {
+        reject(error instanceof Error ? error : new Error('Could not create 3MF archive'));
+        return;
+      }
+      resolve({
+        output: zipped,
+        report: { ...prepared.report, size: zipped.byteLength },
+      });
+    });
+  });
+}
+
 function minimalModelSettings(project: ParsedProject, mapping1: readonly number[], locale: Locale = 'de'): string {
   const t = translator(locale);
   const objects = project.objects
     .map((object) => {
-      const extruder = mapping1[(object.parts[0]?.effectiveExtruder || object.extruder || 1) - 1] ?? 1;
+      const mapped = mapping1[(object.parts[0]?.effectiveExtruder || object.extruder || 1) - 1];
+      const extruder = Number.isInteger(mapped) && mapped > 0 ? mapped : 1;
       return `  <object id="${object.id}">\n    <metadata key="extruder" value="${extruder}"/>\n  </object>`;
     })
     .join('\n');
@@ -1111,17 +1511,88 @@ function minimalModelSettings(project: ParsedProject, mapping1: readonly number[
   return `<?xml version="1.0" encoding="UTF-8"?>\n<config>\n${objects}\n  <plate>\n    <metadata key="plater_id" value="${maxPlate}"/>\n    <metadata key="plater_name" value="${t('lib.defaultPlateName')}"/>\n  </plate>\n</config>`;
 }
 
+const MATERIAL_BASE_MATERIALS: readonly TargetMaterial[] = ['PLA', 'PETG', 'ABS', 'TPU'];
+const baseConfigCache = new Map<string, Promise<Record<string, unknown>>>();
+
+function loadBaseMaterialConfig(
+  material: TargetMaterial,
+  fetchImpl: typeof fetch,
+  baseUrl: string,
+  locale: Locale,
+): Promise<Record<string, unknown>> {
+  const fileMaterial = MATERIAL_BASE_MATERIALS.includes(material) ? material : 'PLA';
+  const url = new URL(`u1-configs/${fileMaterial}-${fileMaterial}-${fileMaterial}-${fileMaterial}.json`, baseUrl).toString();
+  const cached = baseConfigCache.get(url);
+  if (cached) return cached;
+  const promise = (async () => {
+    const response = await fetchImpl(url);
+    if (!response.ok) {
+      throw new Error(translator(locale)('lib.profile.loadFailed', { key: `${material}-${material}-${material}-${material}` }));
+    }
+    return (await response.json()) as Record<string, unknown>;
+  })();
+  baseConfigCache.set(url, promise);
+  promise.catch(() => {
+    if (baseConfigCache.get(url) === promise) baseConfigCache.delete(url);
+  });
+  return promise;
+}
+
+export interface MaterialConfigBundle {
+  /** Composed project profile for the first four physical heads. */
+  baseConfig: Record<string, unknown>;
+  /** Homogeneous base profile per material, for heads 5+ and their donors. */
+  materialConfigs: Record<string, Record<string, unknown>>;
+}
+
+/**
+ * Loads the U1 project profiles for every material used by the printheads.
+ * Only the four homogeneous base profiles are shipped; mixed combinations are
+ * composed in memory exactly as OrcaSlicer stores per-filament arrays.
+ */
 export async function loadMaterialConfig(
   heads: readonly TargetHead[],
   fetchImpl: typeof fetch = fetch,
   baseUrl: string = typeof document !== 'undefined' ? document.baseURI : 'http://localhost/',
   locale: Locale = 'de',
-): Promise<Record<string, unknown>> {
-  const key = heads.map((head) => head.material).join('-');
-  const url = new URL(`u1-configs/${key}.json`, baseUrl).toString();
-  const response = await fetchImpl(url);
-  if (!response.ok) throw new Error(translator(locale)('lib.profile.loadFailed', { key }));
-  return (await response.json()) as Record<string, unknown>;
+): Promise<MaterialConfigBundle> {
+  const allMaterials: TargetMaterial[] = heads.length
+    ? heads.map((head) => head.material ?? 'PLA')
+    : ['PLA', 'PLA', 'PLA', 'PLA'];
+  const unique = [...new Set(allMaterials)];
+  const loaded = await Promise.all(
+    unique.map(async (material) => [material, await loadBaseMaterialConfig(material, fetchImpl, baseUrl, locale)] as const),
+  );
+  const materialConfigs: Record<string, Record<string, unknown>> = {};
+  for (const [material, config] of loaded) materialConfigs[material] = config;
+
+  const materials = allMaterials.slice(0, 4);
+  while (materials.length < 4) materials.push('PLA');
+  const byMaterial = materialConfigs;
+  const base = byMaterial[materials[0]] ?? materialConfigs.PLA;
+  const composed: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(base)) {
+    if (!Array.isArray(value)) {
+      composed[key] = value;
+      continue;
+    }
+    if (value.length === 4) {
+      composed[key] = materials.map((material, index) => {
+        const other = byMaterial[material]?.[key];
+        return Array.isArray(other) ? other[index] : value[index];
+      });
+    } else if (value.length === 8) {
+      composed[key] = materials.flatMap((material, index) => {
+        const other = byMaterial[material]?.[key];
+        return Array.isArray(other)
+          ? [other[index * 2], other[index * 2 + 1]]
+          : [value[index * 2], value[index * 2 + 1]];
+      });
+    } else {
+      composed[key] = value;
+    }
+  }
+  return { baseConfig: composed, materialConfigs };
 }
 
 /** Helper used by tests and the UI before fetching profiles. */
@@ -1135,5 +1606,3 @@ export function byteSizeLabel(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10240 ? 1 : 0)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
-
-export { scanPaintCode };

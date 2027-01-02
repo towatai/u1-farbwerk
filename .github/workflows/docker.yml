@@ -8,18 +8,26 @@ on:
       - 'v*'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   docker:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Build image
         run: docker build -t u1-farbwerk:test .
 
       - name: Run container and verify it serves the app
         run: |
+          set -euo pipefail
           docker run -d --name u1-farbwerk-test -p 8080:8080 u1-farbwerk:test
           for i in $(seq 1 20); do
             if curl -fsS http://127.0.0.1:8080/healthz; then break; fi
