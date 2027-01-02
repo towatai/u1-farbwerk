@@ -2825,7 +2825,7 @@ export default function App() {
                 ) : null}
 
                 {printer ? (
-                  <details className="source-section source-details">
+                  <details className="source-section source-details" open>
                     <summary>
                       <span className="source-details-title">{t('mapping.sourcesAndAssignment')}</span>
                       <span className="source-details-meta">

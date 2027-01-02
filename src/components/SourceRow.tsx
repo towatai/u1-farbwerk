@@ -1,4 +1,5 @@
-import { memo, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Palette, X } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type { Translate } from '../i18n/messages';
@@ -56,6 +57,7 @@ function SourceRowComponent({
 }: Props) {
   const { t, locale } = useI18n();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const numberLocale = locale === 'de' ? 'de-DE' : 'en-US';
   const selectedMixed = target >= heads.length ? mixedPalette[target - heads.length] : undefined;
   const presentHeads = heads.map((_, index) => index).filter((index) => !disabledHeads.includes(index));
@@ -64,6 +66,24 @@ function SourceRowComponent({
     presentHeads.some((a, i) =>
       presentHeads.slice(i + 1).some((b) => heads[a].material === heads[b].material),
     );
+
+  useEffect(() => {
+    if (!paletteOpen) return;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPaletteOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    closeButtonRef.current?.focus();
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+      previouslyFocused?.focus?.();
+    };
+  }, [paletteOpen]);
+
   return (
     <li className={`source-row${source.used ? '' : ' source-row-unused'}`}>
       <div className="source-identity">
@@ -122,24 +142,53 @@ function SourceRowComponent({
           </button>
         ) : null}
       </div>
-      {paletteOpen && canMix && onAssignMix ? (
-        <MixPicker
-          key={`${target}-${heads.map((head) => `${head.color}:${head.material}`).join('|')}`}
-          sourceId={source.id}
-          sourceColor={source.color}
-          sourceMaterial={source.material}
-          heads={heads}
-          disabledHeads={disabledHeads}
-          initialComponents={selectedMixed?.available ? selectedMixed.components : undefined}
-          favorites={favorites}
-          onSaveFavorite={onSaveFavorite}
-          onRemoveFavorite={onRemoveFavorite}
-          onApply={(components) => {
-            onAssignMix(components, source.index);
-            setPaletteOpen(false);
-          }}
-        />
-      ) : null}
+      {paletteOpen && canMix && onAssignMix
+        ? createPortal(
+            <div
+              className="mix-picker-dialog"
+              onMouseDown={(event) => {
+                if (event.target === event.currentTarget) setPaletteOpen(false);
+              }}
+            >
+              <div
+                className="mix-picker-dialog-panel"
+                role="dialog"
+                aria-modal="true"
+                aria-label={t('mix.chooseFor', { id: source.id })}
+              >
+                <button
+                  ref={closeButtonRef}
+                  type="button"
+                  className="icon-button mix-picker-dialog-close"
+                  onClick={() => setPaletteOpen(false)}
+                  aria-label={t('common.closeHint')}
+                  title={t('common.closeHint')}
+                >
+                  <X size={18} aria-hidden="true" />
+                </button>
+                <div className="mix-picker-dialog-content">
+                  <MixPicker
+                    key={`${target}-${heads.map((head) => `${head.color}:${head.material}`).join('|')}`}
+                    sourceId={source.id}
+                    sourceColor={source.color}
+                    sourceMaterial={source.material}
+                    heads={heads}
+                    disabledHeads={disabledHeads}
+                    initialComponents={selectedMixed?.available ? selectedMixed.components : undefined}
+                    favorites={favorites}
+                    onSaveFavorite={onSaveFavorite}
+                    onRemoveFavorite={onRemoveFavorite}
+                    onApply={(components) => {
+                      onAssignMix(components, source.index);
+                      setPaletteOpen(false);
+                    }}
+                  />
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
       {onRemove ? (
         <button
           type="button"

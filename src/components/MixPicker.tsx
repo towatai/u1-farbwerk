@@ -485,33 +485,64 @@ export function MixPicker({
   };
 
   const normalizedPercents = rawComponents.map((component) => Math.round((component.ratio / totalWeight) * 100));
+  const pairPresets = presets.filter((combo) => combo.length === 2);
+  const triplePresets = presets.filter((combo) => combo.length === 3);
+
+  const renderPresetButton = (combo: number[]) => {
+    const active =
+      combo.length === selectedHeads.length && combo.every((head) => selectedHeads.includes(head));
+    const codes = combo.map((head) => colorCode(heads[head].color)).join('');
+    const title = combo.map((head) => `T${head + 1} ${heads[head].color}`).join(' + ');
+    return (
+      <button
+        key={combo.join('-')}
+        type="button"
+        className={`mix-preset${active ? ' is-active' : ''}`}
+        title={title}
+        onClick={() => chooseHeads(combo)}
+      >
+        {codes} · T{combo.map((head) => head + 1).join('+T')}
+      </button>
+    );
+  };
 
   return (
     <div className="mix-picker">
-      <p className="mix-picker-title">{t('mix.chooseFor', { id: sourceId })}</p>
-      <p className="mix-picker-hint">{t('mix.hint')}</p>
+      <div className="mix-picker-head">
+        <p className="mix-picker-title">{t('mix.chooseFor', { id: sourceId })}</p>
+        <p className="mix-picker-hint">{t('mix.hint')}</p>
+      </div>
+      <div className="mix-picker-body">
+        <div className="mix-picker-primary">
 
       {presets.length ? (
         <>
           <p className="mix-picker-label">{t('mix.quickLabel')}</p>
-          <div className="mix-presets" role="group" aria-label={t('mix.quickLabel')}>
-            {presets.map((combo) => {
-              const active =
-                combo.length === selectedHeads.length && combo.every((head) => selectedHeads.includes(head));
-              const codes = combo.map((head) => colorCode(heads[head].color)).join('');
-              const title = combo.map((head) => `T${head + 1} ${heads[head].color}`).join(' + ');
-              return (
-                <button
-                  key={combo.join('-')}
-                  type="button"
-                  className={`mix-preset${active ? ' is-active' : ''}`}
-                  title={title}
-                  onClick={() => chooseHeads(combo)}
+          <div className="mix-quick">
+            {pairPresets.length ? (
+              <div className="mix-preset-group">
+                <p className="mix-preset-group-label">{t('mix.quickPairs')}</p>
+                <div
+                  className="mix-presets"
+                  role="group"
+                  aria-label={`${t('mix.quickLabel')} – ${t('mix.quickPairs')}`}
                 >
-                  {codes} · T{combo.map((head) => head + 1).join('+T')}
-                </button>
-              );
-            })}
+                  {pairPresets.map(renderPresetButton)}
+                </div>
+              </div>
+            ) : null}
+            {triplePresets.length ? (
+              <div className="mix-preset-group">
+                <p className="mix-preset-group-label">{t('mix.quickTriples')}</p>
+                <div
+                  className="mix-presets"
+                  role="group"
+                  aria-label={`${t('mix.quickLabel')} – ${t('mix.quickTriples')}`}
+                >
+                  {triplePresets.map(renderPresetButton)}
+                </div>
+              </div>
+            ) : null}
           </div>
         </>
       ) : null}
@@ -547,41 +578,6 @@ export function MixPicker({
           );
         })}
       </div>
-
-      {selectedHeads.length >= 2 ? (
-        <div className="mix-fine-tune" aria-label={t('mix.fineTuneLabel')}>
-          {selectedHeads.map((head, index) => (
-            <div className="mix-fine-row" key={head}>
-              <span className="mix-fine-head">
-                <span className="mix-chip-dot" style={{ backgroundColor: heads[head].color }} aria-hidden="true" />
-                T{head + 1}
-              </span>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={normalizedPercents[index] ?? 0}
-                aria-label={t('mix.percentAria', { head: head + 1 })}
-                onChange={(event) => setPercent(index, Number(event.target.value))}
-              />
-              <span className="mix-fine-number">
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  step={1}
-                  value={normalizedPercents[index] ?? 0}
-                  aria-label={t('mix.percentAria', { head: head + 1 })}
-                  onChange={(event) => setPercent(index, Number(event.target.value))}
-                />
-                <span>%</span>
-              </span>
-            </div>
-          ))}
-          <p className="mix-picker-note">{t('mix.gridNote')}</p>
-        </div>
-      ) : null}
 
       <p className="mix-picker-label">{t('mix.pickerLabel')}</p>
       <div className="mix-canvas-wrap" ref={wrapRef}>
@@ -638,6 +634,43 @@ export function MixPicker({
           <span>{entry.color}</span>
         </div>
       </div>
+        </div>
+
+        <div className="mix-picker-secondary">
+      {selectedHeads.length >= 2 ? (
+        <div className="mix-fine-tune" aria-label={t('mix.fineTuneLabel')}>
+          {selectedHeads.map((head, index) => (
+            <div className="mix-fine-row" key={head}>
+              <span className="mix-fine-head">
+                <span className="mix-chip-dot" style={{ backgroundColor: heads[head].color }} aria-hidden="true" />
+                T{head + 1}
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={normalizedPercents[index] ?? 0}
+                aria-label={t('mix.percentAria', { head: head + 1 })}
+                onChange={(event) => setPercent(index, Number(event.target.value))}
+              />
+              <span className="mix-fine-number">
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={normalizedPercents[index] ?? 0}
+                  aria-label={t('mix.percentAria', { head: head + 1 })}
+                  onChange={(event) => setPercent(index, Number(event.target.value))}
+                />
+                <span>%</span>
+              </span>
+            </div>
+          ))}
+          <p className="mix-picker-note">{t('mix.gridNote')}</p>
+        </div>
+      ) : null}
 
       <div className="mix-picker-actions">
         <button type="button" className="button button-primary" onClick={applyMix} disabled={!canApply}>
@@ -708,6 +741,8 @@ export function MixPicker({
       ) : null}
 
       <p className="mix-picker-note">{t('mix.notes')}</p>
+        </div>
+      </div>
     </div>
   );
 }
