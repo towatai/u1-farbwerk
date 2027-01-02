@@ -65,12 +65,13 @@ update v1.0.3                      # bestimmtes Release installieren
 - **Rückgängig / Wiederherstellen / Alles zurücksetzen** für Zuordnung und Mischfarben.
 - **Mapping exportieren/importieren (JSON)** zum Wiederherstellen einer Farbzuordnung inklusive Mischrezepten und Pro-Platte-Zuordnungen.
 - **Mischfavoriten** werden lokal im Browser gespeichert; beim Synchronisieren mit dem U1 zeigt die App passende Favoriten als Vorschlag an.
+- **Mischfarben-Picker als Dialog:** Öffnet sich über der Seite (auf breiten Bildschirmen zweispaltig) statt die Quellliste nach unten zu verlängern; die Schnellauswahl ist nach 2 und 3 Druckköpfen getrennt. Die Quellfarben-Zuordnung bleibt standardmäßig ausgeklappt.
 - **Farbzuordnung pro Platte:** Jede Platte kann eine eigene Zuordnung nutzen. Unterscheiden sich die Zuordnungen der exportierten Platten, entsteht eine ZIP-Datei mit einem eigenen 3MF je Platte.
 - **Export-Profile** (*Standard*, *Minimal*, *Benutzerdefiniert*) mit Optionen für nur verwendete Platten, Miniaturen (auch ohne Hintergrund) und Entfernen von Creator-Metadaten. Die Auswahl bleibt im Browser gespeichert.
 - **Prüfung vor dem Export:** Hinweise auf nicht zugeordnete Quellen, ungültige Mischungen, doppelte Farben, Farbkonflikte, Objekte außerhalb des U1-Bettes und fehlende Druckerprofile.
 - **Vorschaumodus** zwischen gemischter Zielfarbe und sichtbaren Komponenten-Schichten für Mischfarben.
 - **Benutzerdefiniertes Druckerprofil** mit frei wählbarer Druckkopfanzahl (4–32); bei mehr als vier Druckköpfen werden die Profil-Arrays dynamisch erweitert. In OrcaSlicer muss dafür ein passendes Druckerprofil mit derselben Anzahl Extruder gewählt sein.
-- **Breitenregler oben rechts:** Passt die maximale Arbeitsbereichsbreite manuell an (960–2800 px). Auf breiten Bildschirmen werden Vorschau, Zuordnung und Export automatisch nebeneinander angeordnet; die gewählte Breite wird im Browser gespeichert.
+- **Breitenregler „Breite“ oben rechts:** Passt die maximale Arbeitsbereichsbreite manuell an (960–2800 px). Auf breiten Bildschirmen werden Vorschau, Zuordnung und Export automatisch nebeneinander angeordnet; die gewählte Breite wird im Browser gespeichert.
 
 ### Benutzerdefiniertes Druckerprofil
 
@@ -217,12 +218,13 @@ update v1.0.3                      # install a specific release
 - **Undo / Redo / Reset all** for assignment and mixed colours.
 - **Export/import mapping (JSON)** to restore a colour assignment including mixture recipes and per-plate assignments.
 - **Mix favourites** are stored locally in the browser; when syncing with the U1, the app suggests matching favourites.
+- **Mix picker dialog:** Opens above the page (two columns on wide screens) instead of lengthening the source list downwards; quick selection is separated into 2- and 3-printhead groups. The source assignment section stays expanded by default.
 - **Per-plate colour assignment:** every plate can use its own assignment. If the assignments of exported plates differ, export produces a ZIP with one 3MF per plate.
 - **Export profiles** (*Standard*, *Minimal*, *Custom*) with options for used plates only, thumbnails (also without background) and removing creator metadata. The selection is stored in the browser.
 - **Pre-export check:** hints for unassigned sources, invalid mixtures, duplicate colours, colour conflicts, objects outside the U1 bed and missing printer profiles.
 - **Preview mode** between blended target colour and visible component layers for mixed colours.
 - **Custom printer profile** with a freely selectable printhead count (4–32); above four printheads the profile arrays are extended dynamically. OrcaSlicer needs a matching custom printer profile with the same number of extruders.
-- **Width slider at the top right:** manually adjusts the maximum workspace width (960–2800 px). On wide screens preview, assignment and export are placed side by side automatically; the chosen width is stored in the browser.
+- **“Width” slider at the top right:** manually adjusts the maximum workspace width (960–2800 px). On wide screens preview, assignment and export are placed side by side automatically; the chosen width is stored in the browser.
 
 ### Custom printer profile
 

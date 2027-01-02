@@ -9,7 +9,6 @@ deploy
 .github
 docs
 orca-plugin
-public/mockup*
 .env
 .env.*
 **/.env
